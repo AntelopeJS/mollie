@@ -42,10 +42,13 @@ export async function construct(config: Config): Promise<void> {
   for (const [name, account] of Object.entries(config.accounts ?? {})) {
     RegisterAccount(name, account, shared);
   }
-  ImplementInterface(payment, await import("./implementations/payment"));
+  ImplementInterface(
+    payment,
+    await import("./implementations/payment/index.js"),
+  );
   ImplementInterface(
     subscriptions,
-    await import("./implementations/subscriptions"),
+    await import("./implementations/subscriptions/index.js"),
   );
 }
 
