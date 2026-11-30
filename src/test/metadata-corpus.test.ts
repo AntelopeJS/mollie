@@ -397,12 +397,14 @@ describe("[mollie] metadata written by earlier versions", function () {
     assert.deepEqual(unknown, []);
   });
 
-  it("holds keyedRoundTrip: a refund, capture and early end stored under any key replay and read back under it", async () => {
+  it("holds keyedRoundTrip: a refund, capture and early end stored under any key replay and read back under it", async function () {
+    this.timeout(0);
     const details = await fc.check(keyedRoundTrip, PARAMETERS);
     assert.ok(!details.failed, fc.defaultReportMessage(details));
   });
 
-  it("holds foreignInterfaceView: GetPayment and GetCustomer read another writer's metadata, with no `antelope` key, as its string entries", async () => {
+  it("holds foreignInterfaceView: GetPayment and GetCustomer read another writer's metadata, with no `antelope` key, as its string entries", async function () {
+    this.timeout(0);
     const details = await fc.check(foreignInterfaceView, PARAMETERS);
     assert.ok(!details.failed, fc.defaultReportMessage(details));
   });

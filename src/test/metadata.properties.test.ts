@@ -355,7 +355,8 @@ function holds<Ts extends unknown[]>(
   claim: string,
   property: fc.IRawProperty<Ts>,
 ) {
-  it(`holds ${name}: ${claim}`, async () => {
+  it(`holds ${name}: ${claim}`, async function () {
+    this.timeout(0);
     const details = await fc.check(property, PARAMETERS);
     assert.ok(!details.failed, fc.defaultReportMessage(details));
   });

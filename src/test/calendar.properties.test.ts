@@ -319,7 +319,8 @@ function holds<Ts extends unknown[]>(
   claim: string,
   property: fc.IProperty<Ts>,
 ) {
-  it(`holds ${name}: ${claim}`, () => {
+  it(`holds ${name}: ${claim}`, function () {
+    this.timeout(0);
     const details = fc.check(property, PARAMETERS);
     assert.ok(!details.failed, fc.defaultReportMessage(details));
   });

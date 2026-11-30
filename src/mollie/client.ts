@@ -106,7 +106,10 @@ export class MollieClient {
         { method: "GET", path: next, ...DefinedFields({ signal }) },
         isPage,
       );
-      items.push(...(page._embedded?.[resource] ?? []));
+      const embedded = page._embedded;
+      if (embedded && Object.hasOwn(embedded, resource)) {
+        items.push(...embedded[resource]);
+      }
       next = relativeLink(page._links?.next?.href);
     }
     return items;
