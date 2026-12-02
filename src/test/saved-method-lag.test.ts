@@ -40,6 +40,18 @@ const FEW_CALLERS = 5;
 const FAILED_READS = Math.ceil(MANDATE_WAIT_MS / MANDATE_POLL_MS) + 2;
 
 /**
+ * Moves `paidAt` of `payment` now so that a read finds the mandate budget, to
+ * the millisecond, `budgetLeftMs` short of running out.
+ */
+function leaveBudget(payment: string, budgetLeftMs: number): void {
+  const stored = PrimaryAccount().payments.get(payment);
+  assert.ok(stored);
+  stored.paidAt = new Date(
+    Date.now() - MANDATE_WAIT_MS + budgetLeftMs,
+  ).toISOString();
+}
+
+/**
  * Moves `paidAt` on the module's next read of `payment` so that it finds the
  * mandate budget, to the millisecond, `budgetLeftMs` short of running out.
  */
@@ -47,13 +59,7 @@ function budgetLeftOnNextRead(payment: string, budgetLeftMs: number): void {
   StandIn().interceptions.push({
     method: "GET",
     path: PaymentPath(payment),
-    run: (account) => {
-      const stored = account.payments.get(payment);
-      assert.ok(stored);
-      stored.paidAt = new Date(
-        Date.now() - MANDATE_WAIT_MS + budgetLeftMs,
-      ).toISOString();
-    },
+    run: () => leaveBudget(payment, budgetLeftMs),
   });
 }
 
@@ -270,10 +276,11 @@ describe("[mollie] the wait for a saved card's mandate", function () {
     await withMandateLag("creditcard", STUCK_MS, async () => {
       const { payment, first } = await withFailingMandateReads(async () => {
         const paid = await paidSavingPayment("creditcard", LEFT_MS);
+        leaveBudget(paid.payment, LEFT_MS);
         return { ...paid, first: await GetPayment(paid.payment) };
       });
       assert.equal(first.status, "succeeded");
-      budgetLeftOnNextRead(payment, LEFT_MS);
+      leaveBudget(payment, LEFT_MS);
       const [second, secondMs] = await timed(GetPayment(payment));
       assert.equal(second.status, "succeeded");
       assert.ok(
