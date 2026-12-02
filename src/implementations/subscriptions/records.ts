@@ -331,8 +331,9 @@ async function earlyEndOf(
     mollie.status === "canceled" && own.cancel?.timing === "period_end";
   if (!isEndingLater) return undefined;
   try {
+    const ended = endedEarly(await readCustomer(account, mollie.customerId));
     return toEarlyEnd(
-      endedEarly(await readCustomer(account, mollie.customerId))[mollie.id],
+      Object.hasOwn(ended, mollie.id) ? ended[mollie.id] : undefined,
     );
   } catch (error) {
     if (error instanceof MollieApiError && error.isNotFound) return undefined;
