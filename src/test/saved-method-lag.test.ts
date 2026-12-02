@@ -37,7 +37,7 @@ const LEFT_MS = 1_000;
 const QUICK_MS = MANDATE_WAIT_MS / 10;
 const SHORT_LAG_MS = 600;
 const FEW_CALLERS = 5;
-const FAILED_READS = Math.ceil(LEFT_MS / MANDATE_POLL_MS) + 2;
+const FAILED_READS = Math.ceil(MANDATE_WAIT_MS / MANDATE_POLL_MS) + 2;
 
 /**
  * Moves `paidAt` on the module's next read of `payment` so that it finds the
@@ -121,7 +121,10 @@ async function withSlowMandateReads<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Runs `work` while the next {@link FAILED_READS} mandate reads fail with a 503. */
+/**
+ * Runs `work` while the next {@link FAILED_READS} mandate reads fail with a
+ * 503, enough to fail every read of the whole mandate budget.
+ */
 async function withFailingMandateReads<T>(work: () => Promise<T>): Promise<T> {
   const { faults } = StandIn();
   const failing = Array.from({ length: FAILED_READS }, () => ({
@@ -265,8 +268,10 @@ describe("[mollie] the wait for a saved card's mandate", function () {
 
   it("waits again for a payment whose wait ended on a failed mandate read", async () => {
     await withMandateLag("creditcard", STUCK_MS, async () => {
-      const { payment } = await paidSavingPayment("creditcard", LEFT_MS);
-      const first = await withFailingMandateReads(() => GetPayment(payment));
+      const { payment, first } = await withFailingMandateReads(async () => {
+        const paid = await paidSavingPayment("creditcard", LEFT_MS);
+        return { ...paid, first: await GetPayment(paid.payment) };
+      });
       assert.equal(first.status, "succeeded");
       budgetLeftOnNextRead(payment, LEFT_MS);
       const [second, secondMs] = await timed(GetPayment(payment));
