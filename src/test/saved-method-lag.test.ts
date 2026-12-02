@@ -64,9 +64,21 @@ function budgetLeftOnNextRead(payment: string, budgetLeftMs: number): void {
 }
 
 /**
- * A paid payment that saves a method. With `budgetLeftMs`, the module's first
- * read of the payment, by its webhook or a test, finds it paid, to the
- * millisecond, that long before the mandate budget runs out.
+ * Stops the stand-in from delivering the webhook of `payment`. The webhook's
+ * read of the payment would start the mandate wait, and a test that reads the
+ * payment later would then share that wait or find it over.
+ */
+function withholdWebhook(payment: string): void {
+  const stored = PrimaryAccount().payments.get(payment);
+  assert.ok(stored);
+  stored.webhookUrl = null;
+}
+
+/**
+ * A paid payment that saves a method. With `budgetLeftMs`, the payment's
+ * webhook is not delivered, so the test's own first read of the payment finds
+ * it paid, to the millisecond, that long before the mandate budget runs out,
+ * however long the test waits before it.
  */
 async function paidSavingPayment(
   paymentMethod: string,
@@ -85,6 +97,7 @@ async function paidSavingPayment(
     Key(),
   );
   if (budgetLeftMs !== undefined) {
+    withholdWebhook(created.id);
     budgetLeftOnNextRead(created.id, budgetLeftMs);
   }
   await Eventually(

@@ -62,7 +62,10 @@ async function readMandate(
  * Whether the wait reached an answer: the mandate settled, or the budget ran
  * out after a read that succeeded or was cut off at the deadline. A failed read
  * is tried again at the next poll, because every caller sharing this wait would
- * otherwise stop with it.
+ * otherwise stop with it. The pause that reaches the deadline ends the wait: a
+ * timer can wake a millisecond before `Date.now()` reaches the deadline, and a
+ * read started then would be cut off and replace the verdict of the last read
+ * that had time.
  */
 async function pollUntilListable(
   account: Account,
@@ -73,7 +76,9 @@ async function pollUntilListable(
   for (let left = deadline - Date.now(); left > 0;) {
     last = await readMandate(account, card, left);
     if (last === "settled") return true;
-    await delay(Math.min(MANDATE_POLL_MS, Math.max(0, deadline - Date.now())));
+    const untilDeadline = Math.max(0, deadline - Date.now());
+    await delay(Math.min(MANDATE_POLL_MS, untilDeadline));
+    if (untilDeadline <= MANDATE_POLL_MS) break;
     left = deadline - Date.now();
   }
   return last !== "failed";
