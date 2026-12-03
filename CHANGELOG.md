@@ -1,5 +1,61 @@
 # Changelog
 
+## v0.1.3
+
+[compare changes](https://github.com/AntelopeJS/mollie/compare/v0.1.2...v0.1.3)
+
+### 🩹 Fixes
+
+- **lint:** Satisfy antelopejs(no-inherited-key-lookup) ([#107](https://github.com/AntelopeJS/mollie/pull/107))
+- **payment:** End the mandate wait at the pause that reaches its deadline ([#110](https://github.com/AntelopeJS/mollie/pull/110))
+
+### 📖 Documentation
+
+- Drop the retired verify tooling from the formal skills ([#82](https://github.com/AntelopeJS/mollie/pull/82))
+- Name pnpm test, not the retired formal command, in the formal skills ([#83](https://github.com/AntelopeJS/mollie/pull/83))
+
+### 📦 Build
+
+- **deps:** Adopt tooling-configs 0.10.7 and a 24-hour release age ([#89](https://github.com/AntelopeJS/mollie/pull/89))
+- **ci:** Sync @antelopejs/tooling-configs 0.10.12 ([#96](https://github.com/AntelopeJS/mollie/pull/96))
+- **deps:** Move @antelopejs/tooling-configs to 0.10.14 ([#99](https://github.com/AntelopeJS/mollie/pull/99))
+- **deps:** Move @antelopejs/tooling-configs to 0.10.15 ([#100](https://github.com/AntelopeJS/mollie/pull/100))
+- **deps:** Move tooling-configs to 0.10.18 and core to 1.25 ([#104](https://github.com/AntelopeJS/mollie/pull/104))
+
+### 🏡 Chore
+
+- **deps:** Update dependency oxlint-tsgolint to v7.0.2007 ([#85](https://github.com/AntelopeJS/mollie/pull/85))
+- **deps:** Adopt tooling-configs 0.10 and its comment rule ([#86](https://github.com/AntelopeJS/mollie/pull/86))
+- **deps:** Update dependency oxlint-tsgolint to v7.0.2008 ([#87](https://github.com/AntelopeJS/mollie/pull/87))
+- **deps:** Update dependency playwright to v1.65.1 ([#88](https://github.com/AntelopeJS/mollie/pull/88))
+- **deps:** Update dependency rimraf to v6.1.4 ([#90](https://github.com/AntelopeJS/mollie/pull/90))
+- **deps:** Update antelopejs tooling configs ([#91](https://github.com/AntelopeJS/mollie/pull/91))
+- **deps:** Update dependency @antelopejs/core to ~1.24.0 ([#92](https://github.com/AntelopeJS/mollie/pull/92))
+- **deps:** Update dependency eslint-plugin-perfectionist to v5.14.0 ([#93](https://github.com/AntelopeJS/mollie/pull/93))
+- **deps:** Update dependency @antelopejs/core to v1.24.9 ([#94](https://github.com/AntelopeJS/mollie/pull/94))
+- **deps:** Update dependency @antelopejs/core to v1.24.12 ([#101](https://github.com/AntelopeJS/mollie/pull/101))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.16 ([#97](https://github.com/AntelopeJS/mollie/pull/97))
+- **deps:** Update non-major dependencies ([#98](https://github.com/AntelopeJS/mollie/pull/98))
+- **deps:** Update dependency @types/node to ^22.20.7 ([#103](https://github.com/AntelopeJS/mollie/pull/103))
+- **deps:** Update dependency release-it to v21 ([#105](https://github.com/AntelopeJS/mollie/pull/105))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.19 ([#102](https://github.com/AntelopeJS/mollie/pull/102))
+- **deps:** Update antelopejs packages ([#106](https://github.com/AntelopeJS/mollie/pull/106))
+- **deps:** Update antelopejs packages ([#111](https://github.com/AntelopeJS/mollie/pull/111))
+
+### ✅ Tests
+
+- **payment:** Fail every mandate read of the wait in the failed-read test ([#108](https://github.com/AntelopeJS/mollie/pull/108))
+- **payment:** Set the budget before each read of the failed-read wait test ([#109](https://github.com/AntelopeJS/mollie/pull/109))
+
+### 🤖 CI
+
+- Re-sync the AntelopeJS pack for the release app ([#80](https://github.com/AntelopeJS/mollie/pull/80))
+- Stop forwarding the retired RELEASE_GITHUB_TOKEN ([#81](https://github.com/AntelopeJS/mollie/pull/81))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.1.2
 
 [compare changes](https://github.com/AntelopeJS/mollie/compare/v0.1.1...v0.1.2)
