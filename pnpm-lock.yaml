@@ -23,7 +23,7 @@ importers:
         version: 1.25.3(mocha@12.0.3)
       '@antelopejs/tooling-configs':
         specifier: ~0.10.18
-        version: 0.10.20(eslint-plugin-perfectionist@5.14.0(eslint@10.11.0(jiti@2.7.0))(typescript@5.9.3))(knip@6.48.0)(oxfmt@0.81.0)(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))(playwright-core@1.65.1)
+        version: 0.10.22(eslint-plugin-perfectionist@5.14.0(eslint@10.11.0(jiti@2.7.0))(typescript@5.9.3))(knip@6.48.0)(oxfmt@0.81.0)(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))(playwright-core@1.65.1)
       '@types/mocha':
         specifier: ^10.0.10
         version: 10.0.10
@@ -93,8 +93,8 @@ packages:
       '@antelopejs/interface-core': ~0.5.0
       '@antelopejs/interface-payment': ~0.2.0
 
-  '@antelopejs/tooling-configs@0.10.20':
-    resolution: {integrity: sha512-qTwnMRfnmfyCxz7rR3W8UhPjKzbhEKLvQmj/xZTaarambpgAlbvdr+146nPsQQjd63xK/rEqigYXQ1Cn5P7+QA==}
+  '@antelopejs/tooling-configs@0.10.22':
+    resolution: {integrity: sha512-R/xe4KmBsi9MYiL7OOFPUdfcfSokEscKl7YOZ0rPW4lEnLSxC85KC0wATEsdKMorVtcwEoe7lqOUnq0jUF/MWA==}
     engines: {node: '>=22.18.0'}
     hasBin: true
     peerDependencies:
@@ -2377,7 +2377,7 @@ snapshots:
       '@antelopejs/interface-core': 0.5.4
       '@antelopejs/interface-payment': 0.2.4(@antelopejs/interface-core@0.5.4)
 
-  '@antelopejs/tooling-configs@0.10.20(eslint-plugin-perfectionist@5.14.0(eslint@10.11.0(jiti@2.7.0))(typescript@5.9.3))(knip@6.48.0)(oxfmt@0.81.0)(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))(playwright-core@1.65.1)':
+  '@antelopejs/tooling-configs@0.10.22(eslint-plugin-perfectionist@5.14.0(eslint@10.11.0(jiti@2.7.0))(typescript@5.9.3))(knip@6.48.0)(oxfmt@0.81.0)(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))(playwright-core@1.65.1)':
     dependencies:
       '@oxlint/plugins': 1.96.0
       dts-bundle-generator: 10.0.0
