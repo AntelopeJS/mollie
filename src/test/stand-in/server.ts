@@ -194,6 +194,7 @@ export class MollieStandIn {
   /** Requests held for `ms` before any route runs, every time, matched by method and path. */
   readonly latencies: { method: string; path: RegExp; ms: number }[] = [];
   private receiver: WebhookReceiver | undefined;
+  private readonly inFlight = new Set<Promise<void>>();
   private server: Server | undefined;
   private baseUrl = "";
   private readonly hooks: PaymentHooks = {
@@ -236,6 +237,21 @@ export class MollieStandIn {
 
   receiveWebhooks(receiver: WebhookReceiver | undefined): void {
     this.receiver = receiver;
+  }
+
+  /** The webhook deliveries scheduled or running whose requests have not yet reached the module and returned. */
+  get inFlightDeliveries(): number {
+    return this.inFlight.size;
+  }
+
+  /**
+   * Resolves once no webhook delivery is scheduled or running, including those
+   * a delivery's own requests start. A test that seeds or reads the account's
+   * one-shot faults, interceptions or request log waits for it first, so a
+   * delivery does not consume or add to what the test set up.
+   */
+  async drain(): Promise<void> {
+    while (this.inFlight.size > 0) await Promise.all(this.inFlight);
   }
 
   account(apiKey: string): Account {
@@ -287,7 +303,10 @@ export class MollieStandIn {
     const url = payment.webhookUrl;
     if (!url) return;
     const body = `id=${payment.id}`;
-    setImmediate(() => void this.deliver(url, body));
+    const delivery = new Promise<void>((resolve) => {
+      setImmediate(() => resolve(this.deliver(url, body)));
+    }).finally(() => this.inFlight.delete(delivery));
+    this.inFlight.add(delivery);
   }
 
   private async deliver(url: string, body: string): Promise<void> {

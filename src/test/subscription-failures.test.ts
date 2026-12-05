@@ -19,15 +19,15 @@ import {
   Reference,
   Rejected,
   RequireStandIn,
-  StandIn,
   TEST_TIMEOUT,
+  QuietStandIn,
 } from "./support/helpers";
 import "./support/relay";
 
 const PERIOD = { value: 1900, currency: "EUR" };
 const SUBSCRIPTION_PATH = /^\/v2\/customers\/[^/]+\/subscriptions\/[^/]+$/;
 
-type Breakage = () => () => void;
+type Breakage = () => Promise<() => void>;
 
 interface Latch {
   opened: Promise<void>;
@@ -69,7 +69,8 @@ function atMollie(customer: string, status: string): string[] {
     .map((subscription) => SubscriptionId(customer, subscription.id));
 }
 
-const loseRefusedMarkAnswer: Breakage = () => {
+const loseRefusedMarkAnswer: Breakage = async () => {
+  await QuietStandIn();
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const sent = new Request(input, init);
@@ -143,8 +144,8 @@ function hasFailedFirstCharge(customer: string): boolean {
   );
 }
 
-const failRefusedMark: Breakage = () => {
-  StandIn().faults.push({
+const failRefusedMark: Breakage = async () => {
+  (await QuietStandIn()).faults.push({
     method: "PATCH",
     path: SUBSCRIPTION_PATH,
     status: 503,
@@ -152,8 +153,8 @@ const failRefusedMark: Breakage = () => {
   return () => undefined;
 };
 
-const failCancel: Breakage = () => {
-  StandIn().faults.push({
+const failCancel: Breakage = async () => {
+  (await QuietStandIn()).faults.push({
     method: "DELETE",
     path: SUBSCRIPTION_PATH,
     status: 503,
@@ -168,7 +169,7 @@ async function refuseHalfway(
   const body = request(payer);
   const key = Key();
   PrimaryAccount().declinesAtCreation.add(mandateOf(payer));
-  const restore = breakage();
+  const restore = await breakage();
   try {
     await assert.rejects(CreateSubscription(body, key));
   } finally {

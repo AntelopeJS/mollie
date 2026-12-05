@@ -23,6 +23,7 @@ import {
   StandIn,
   TEST_TIMEOUT,
   WebhookBody,
+  QuietStandIn,
 } from "./support/helpers";
 import { PaymentPath } from "./support/holds";
 
@@ -55,8 +56,11 @@ function leaveBudget(payment: string, budgetLeftMs: number): void {
  * Moves `paidAt` on the module's next read of `payment` so that it finds the
  * mandate budget, to the millisecond, `budgetLeftMs` short of running out.
  */
-function budgetLeftOnNextRead(payment: string, budgetLeftMs: number): void {
-  StandIn().interceptions.push({
+async function budgetLeftOnNextRead(
+  payment: string,
+  budgetLeftMs: number,
+): Promise<void> {
+  (await QuietStandIn()).interceptions.push({
     method: "GET",
     path: PaymentPath(payment),
     run: () => leaveBudget(payment, budgetLeftMs),
@@ -98,7 +102,7 @@ async function paidSavingPayment(
   );
   if (budgetLeftMs !== undefined) {
     withholdWebhook(created.id);
-    budgetLeftOnNextRead(created.id, budgetLeftMs);
+    await budgetLeftOnNextRead(created.id, budgetLeftMs);
   }
   await Eventually(
     () => PrimaryAccount().payments.get(created.id)?.status === "paid",
@@ -132,7 +136,7 @@ async function withMandateLag<T>(
 /** Runs `work` while every mandate read is answered after {@link SLOW_READ_MS}. */
 async function withSlowMandateReads<T>(work: () => Promise<T>): Promise<T> {
   const slow = { method: "GET", path: MANDATE_READ, ms: SLOW_READ_MS };
-  StandIn().latencies.push(slow);
+  (await QuietStandIn()).latencies.push(slow);
   try {
     return await work();
   } finally {
@@ -243,6 +247,7 @@ describe("[mollie] the wait for a saved card's mandate", function () {
           (request) =>
             request.method === "GET" && MANDATE_READ.test(request.path),
         ).length;
+      await QuietStandIn();
       const before = reads();
       const answers = await Promise.all(
         Array.from({ length: CALLERS }, () => GetPayment(payment)),
@@ -277,7 +282,7 @@ describe("[mollie] the wait for a saved card's mandate", function () {
           firstMs >= LEFT_MS - MANDATE_POLL_MS,
           `the first read took ${firstMs} ms`,
         );
-        budgetLeftOnNextRead(payment, LEFT_MS);
+        await budgetLeftOnNextRead(payment, LEFT_MS);
         const [second, secondMs] = await timed(GetPayment(payment));
         assert.equal(second.status, "succeeded");
         assert.ok(secondMs < QUICK_MS, `the next read took ${secondMs} ms`);
@@ -324,7 +329,11 @@ describe("[mollie] the wait for a saved card's mandate", function () {
   it("keeps every concurrent caller waiting past a failed mandate read", async () => {
     await withMandateLag("creditcard", SHORT_LAG_MS, async () => {
       const { customer, payment } = await paidSavingPayment("creditcard");
-      StandIn().faults.push({ method: "GET", path: MANDATE_READ, status: 503 });
+      (await QuietStandIn()).faults.push({
+        method: "GET",
+        path: MANDATE_READ,
+        status: 503,
+      });
       const reads = await Promise.all(
         Array.from({ length: FEW_CALLERS }, () => GetPayment(payment)),
       );

@@ -8,6 +8,7 @@ import {
   WebhookVerificationError,
 } from "@antelopejs/interface-payment";
 
+import "./support/relay";
 import type { MolliePaymentStatus } from "../mollie/types";
 import { CurrentHarness, SECOND_ACCOUNT } from "./support/harness";
 import {
@@ -61,6 +62,34 @@ function deliver(
     provider,
   );
 }
+
+describe("[mollie] stand-in webhook drain", function () {
+  this.timeout(TEST_TIMEOUT);
+
+  before(function () {
+    RequireStandIn(this);
+  });
+
+  it("resolves the drain only after the delivery a settlement fired has reached the module", async () => {
+    const id = await openPayment();
+    settle(id, "paid");
+
+    assert.equal(StandIn().inFlightDeliveries, 1);
+    await StandIn().drain();
+
+    assert.equal(StandIn().inFlightDeliveries, 0);
+    assert.deepEqual(
+      StandIn().deliveries.filter((delivery) => delivery.body === `id=${id}`),
+      [
+        {
+          url: PrimaryAccount().payments.get(id)?.webhookUrl,
+          body: `id=${id}`,
+          outcome: "delivered",
+        },
+      ],
+    );
+  });
+});
 
 describe("[mollie] classic webhooks", function () {
   this.timeout(TEST_TIMEOUT);

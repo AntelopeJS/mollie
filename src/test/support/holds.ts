@@ -7,7 +7,7 @@ import {
   PrimaryAccount,
   Reference,
   SettledPayment,
-  StandIn,
+  QuietStandIn,
 } from "./helpers";
 
 const EUR = (value: number) => ({ value, currency: "EUR" });
@@ -55,8 +55,8 @@ export function CapturesHeld(id: string): number {
 }
 
 /** Runs `arm` as the next capture of the payment reaches Mollie, so it acts only on the reads that follow. */
-export function OnceCaptured(id: string, arm: () => void): void {
-  StandIn().interceptions.push({
+export async function OnceCaptured(id: string, arm: () => void): Promise<void> {
+  (await QuietStandIn()).interceptions.push({
     method: "POST",
     path: PaymentPath(id, "/captures"),
     run: arm,

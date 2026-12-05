@@ -16,6 +16,7 @@ import {
   SettledPayment,
   StandIn,
   TEST_TIMEOUT,
+  QuietStandIn,
 } from "./support/helpers";
 import {
   AuthorizedHold,
@@ -85,7 +86,7 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
   it("reports a capture another caller made between its read and its request as a state error", async () => {
     StandIn().captureDelayMs = undefined;
     const id = await AuthorizedHold();
-    StandIn().interceptions.push({
+    (await QuietStandIn()).interceptions.push({
       method: "POST",
       path: PaymentPath(id, "/captures"),
       run: (account) => {
@@ -108,7 +109,7 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
 
   it("keeps a 422 on a capture a PaymentError while the payment still has no capture", async () => {
     const id = await AuthorizedHold();
-    StandIn().faults.push({
+    (await QuietStandIn()).faults.push({
       method: "POST",
       path: PaymentPath(id, "/captures"),
       status: 422,
