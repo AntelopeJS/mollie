@@ -121,7 +121,7 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
   it("returns pending within one poll of the budget when Mollie is slow to answer a read", async () => {
     StandIn().captureDelayMs = undefined;
     const id = await AuthorizedHold();
-    OnceCaptured(id, () =>
+    await OnceCaptured(id, () =>
       StandIn().delays.push({
         method: "GET",
         path: PaymentPath(id),
@@ -139,7 +139,7 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
   it("returns pending with the amount when a read fails after Mollie accepted the capture", async () => {
     const id = await AuthorizedHold();
     const key = Key();
-    OnceCaptured(id, () => {
+    await OnceCaptured(id, () => {
       StandIn().outage = UNAVAILABLE;
     });
     const payment = await CapturePayment(id, key, TEN);

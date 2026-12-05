@@ -42,6 +42,17 @@ export function StandIn(): MollieStandIn {
   return standIn;
 }
 
+/**
+ * The stand-in once every webhook delivery it fired has been handled. Seed
+ * faults, interceptions and delays, or read the request log, through it, so a
+ * delivery's own module requests cannot consume or add to them.
+ */
+export async function QuietStandIn(): Promise<MollieStandIn> {
+  const standIn = StandIn();
+  await standIn.drain();
+  return standIn;
+}
+
 export function PrimaryAccount(): Account {
   return StandIn().account(CurrentHarness().target.apiKey);
 }

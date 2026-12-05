@@ -13,14 +13,22 @@ import {
   PaidPayment,
   PrimaryAccount,
   RequireStandIn,
-  StandIn,
   SetRefundStatus,
   TEST_TIMEOUT,
+  QuietStandIn,
 } from "./support/helpers";
 
 const EUR = (value: number) => ({ value, currency: "EUR" });
 const MOLLIE_PAGE = 250;
 const REFUND_LIST = /^\/v2\/payments\/[^/]+\/refunds$/;
+
+async function failNextRefundList(): Promise<void> {
+  (await QuietStandIn()).faults.push({
+    method: "GET",
+    path: REFUND_LIST,
+    status: 503,
+  });
+}
 
 function refundRequests(): number {
   return PrimaryAccount().requests.filter((request) =>
@@ -61,11 +69,11 @@ describe("[mollie] the refunded amount of a payment", function () {
     const id = await PaidPayment();
     await refund(id, 500);
     MollieReports(id, "amountRefunded", "5.00");
-    StandIn().faults.push({ method: "GET", path: REFUND_LIST, status: 503 });
+    await failNextRefundList();
     const read = await GetPayment(id);
     assert.equal(read.status, "succeeded");
     assert.deepEqual(read.amountRefunded, EUR(500));
-    StandIn().faults.push({ method: "GET", path: REFUND_LIST, status: 503 });
+    await failNextRefundList();
     const event = await VerifyWebhook({
       body: Buffer.from(`id=${id}`),
       headers: { "content-type": "application/x-www-form-urlencoded" },

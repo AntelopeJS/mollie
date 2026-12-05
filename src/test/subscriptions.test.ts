@@ -41,6 +41,7 @@ import {
   StandIn,
   TEST_TIMEOUT,
   Within,
+  QuietStandIn,
 } from "./support/helpers";
 import "./support/relay";
 
@@ -317,7 +318,7 @@ describe("[mollie] subscription creation", function () {
       child: "",
     };
     PrimaryAccount().declinesAtCreation.add(child);
-    StandIn().faults.push({
+    (await QuietStandIn()).faults.push({
       method: "DELETE",
       path: /^\/v2\/customers\/[^/]+\/subscriptions\/[^/]+$/,
       status: 503,

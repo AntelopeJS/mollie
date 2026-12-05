@@ -27,6 +27,7 @@ import {
   StandIn,
   TEST_TIMEOUT,
   WebhookBody,
+  QuietStandIn,
 } from "./support/helpers";
 
 const HANDLER = "mollie-module-events";
@@ -192,7 +193,7 @@ describe("[mollie] subscription events", function () {
   });
 });
 
-function subscriptionReadsDuring<T>(
+async function subscriptionReadsDuring<T>(
   subscription: Subscription,
   work: () => Promise<T>,
 ): Promise<[T, number]> {
@@ -201,14 +202,17 @@ function subscriptionReadsDuring<T>(
     child: "",
   };
   const path = `/v2/customers/${parent}/subscriptions/${child}`;
+  await QuietStandIn();
   const before = PrimaryAccount().requests.length;
-  return work().then((result) => [
+  const result = await work();
+  await QuietStandIn();
+  return [
     result,
     PrimaryAccount()
       .requests.slice(before)
       .filter((request) => request.method === "GET" && request.path === path)
       .length,
-  ]);
+  ];
 }
 
 describe("[mollie] subscription reads per webhook", function () {
