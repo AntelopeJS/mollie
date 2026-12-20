@@ -11,7 +11,7 @@ import {
   Key,
   MollieReports,
   PaidPayment,
-  PrimaryAccount,
+  SentRequests,
   RequireStandIn,
   SetRefundStatus,
   TEST_TIMEOUT,
@@ -30,8 +30,8 @@ async function failNextRefundList(): Promise<void> {
   });
 }
 
-function refundRequests(): number {
-  return PrimaryAccount().requests.filter((request) =>
+async function refundRequests(): Promise<number> {
+  return (await SentRequests()).filter((request) =>
     /\/payments\/[^/]+\/refunds/.test(request.path),
   ).length;
 }
@@ -84,9 +84,9 @@ describe("[mollie] the refunded amount of a payment", function () {
   it("reads a settled refund on a payment whose amountRemaining is above its amount, and asks for none before there is one", async () => {
     const id = await PaidPayment();
     MollieReports(id, "amountRemaining", "56.00");
-    const before = refundRequests();
+    const before = await refundRequests();
     assert.deepEqual((await GetPayment(id)).amountRefunded, EUR(0));
-    assert.equal(refundRequests(), before);
+    assert.equal(await refundRequests(), before);
     await refund(id, 100);
     assert.deepEqual((await GetPayment(id)).amountRefunded, EUR(100));
   });
@@ -94,9 +94,9 @@ describe("[mollie] the refunded amount of a payment", function () {
   it("reads a settled refund on a payment that reports no amountRemaining, and asks for none before there is one", async () => {
     const id = await PaidPayment();
     MollieReports(id, "amountRemaining", undefined);
-    const before = refundRequests();
+    const before = await refundRequests();
     assert.deepEqual((await GetPayment(id)).amountRefunded, EUR(0));
-    assert.equal(refundRequests(), before);
+    assert.equal(await refundRequests(), before);
     await refund(id, 500);
     MollieReports(id, "amountRemaining", undefined);
     assert.deepEqual((await GetPayment(id)).amountRefunded, EUR(500));
@@ -158,12 +158,12 @@ describe("[mollie] the refunded amount of a payment", function () {
 
   it("asks Mollie for refunds only of a payment that has some", async () => {
     const id = await PaidPayment();
-    const before = refundRequests();
+    const before = await refundRequests();
     assert.deepEqual((await GetPayment(id)).amountRefunded, EUR(0));
-    assert.equal(refundRequests(), before);
+    assert.equal(await refundRequests(), before);
     await refund(id, 500);
-    const afterRefund = refundRequests();
+    const afterRefund = await refundRequests();
     await GetPayment(id);
-    assert.equal(refundRequests(), afterRefund + 1);
+    assert.equal(await refundRequests(), afterRefund + 1);
   });
 });

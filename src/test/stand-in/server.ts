@@ -280,7 +280,10 @@ export class MollieStandIn {
     }
   }
 
-  private schedule(account: Account, capture: MollieCapture): void {
+  private schedule(
+    account: Omit<Account, "requests">,
+    capture: MollieCapture,
+  ): void {
     if (this.captureDelayMs === undefined) return;
     const outcome = this.captureOutcome;
     setTimeout(
@@ -299,7 +302,10 @@ export class MollieStandIn {
     await new Promise((resolve) => setTimeout(resolve, ms).unref());
   }
 
-  private notify(_account: Account, payment: MolliePayment): void {
+  private notify(
+    _account: Omit<Account, "requests">,
+    payment: MolliePayment,
+  ): void {
     const url = payment.webhookUrl;
     if (!url) return;
     const body = `id=${payment.id}`;

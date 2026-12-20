@@ -4,7 +4,7 @@ import { type PaymentHooks, PaymentOf, Transition } from "./payments";
 import type { MolliePayment, MolliePaymentStatus } from "../../mollie/types";
 
 export interface PageRequest {
-  account: Account;
+  account: Omit<Account, "requests">;
   hooks: PaymentHooks;
   token: string;
   form: URLSearchParams;

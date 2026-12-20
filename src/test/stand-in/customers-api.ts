@@ -21,7 +21,10 @@ import type {
   MollieSubscription,
 } from "../../mollie/types";
 
-export function CustomerOf(account: Account, id: string): MollieCustomer {
+export function CustomerOf(
+  account: Omit<Account, "requests">,
+  id: string,
+): MollieCustomer {
   const customer = account.customers.get(id);
   if (!customer) throw NotFound("customer", id);
   if (account.deletedCustomers.has(id)) throw CustomerGone();
@@ -29,7 +32,7 @@ export function CustomerOf(account: Account, id: string): MollieCustomer {
 }
 
 export function MandateOf(
-  account: Account,
+  account: Omit<Account, "requests">,
   customerId: string,
   id: string,
 ): MollieMandate {
@@ -50,7 +53,7 @@ export function CancelSubscriptionRecord(
 }
 
 function cancelConnected(
-  account: Account,
+  account: Omit<Account, "requests">,
   matches: (subscription: MollieSubscription) => boolean,
 ): void {
   for (const subscription of account.subscriptions.values()) {

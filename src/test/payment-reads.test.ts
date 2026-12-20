@@ -11,7 +11,7 @@ import {
 import { InTurnOrder } from "../implementations/payment/errors";
 import {
   Key,
-  PrimaryAccount,
+  SentRequests,
   Rejected,
   RequireStandIn,
   TEST_TIMEOUT,
@@ -26,8 +26,8 @@ const ACTIONS: [string, (id: string) => Promise<Payment | Refund>][] = [
   ["refund", (id) => RefundPayment({ payment: id }, Key())],
 ];
 
-function requestsNaming(fragment: string): number {
-  return PrimaryAccount().requests.filter((request) =>
+async function requestsNaming(fragment: string): Promise<number> {
+  return (await SentRequests()).filter((request) =>
     request.path.includes(fragment),
   ).length;
 }
@@ -43,7 +43,7 @@ describe("[mollie] captures and refunds of a payment Mollie does not have", func
     it(`refuses a ${action} of a malformed payment id without calling Mollie`, async () => {
       await Rejected(run(MALFORMED), PaymentNotFoundError);
       await delay(IN_FLIGHT_MS);
-      assert.equal(requestsNaming(MALFORMED), 0);
+      assert.equal(await requestsNaming(MALFORMED), 0);
     });
 
     it(`reports a ${action} of an absent payment as not found`, async () => {

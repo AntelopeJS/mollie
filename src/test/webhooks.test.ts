@@ -19,6 +19,7 @@ import {
   RequireStandIn,
   Rejected,
   ReturnUrl,
+  QuietStandIn,
   StandIn,
   TEST_TIMEOUT,
   WebhookBody,
@@ -194,7 +195,8 @@ describe("[mollie] classic webhooks", function () {
   it("does not read an outage as a forged delivery", async () => {
     const id = await openPayment();
     settle(id, "paid");
-    StandIn().outage = 503;
+    const standIn = await QuietStandIn();
+    standIn.outage = 503;
     try {
       const error = await Rejected(deliver(id), PaymentError);
       assert.ok(
@@ -202,7 +204,7 @@ describe("[mollie] classic webhooks", function () {
         "an outage must not answer 403",
       );
     } finally {
-      StandIn().outage = undefined;
+      standIn.outage = undefined;
     }
     assert.equal((await deliver(id))?.type, "payment.succeeded");
   });

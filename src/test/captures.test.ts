@@ -70,7 +70,7 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
       InvalidPaymentStateError,
     );
     assert.equal(error.status, "pending");
-    assert.equal(CapturesSent(id), 1);
+    assert.equal(await CapturesSent(id), 1);
   });
 
   it("returns the original capture for a replayed key while Mollie still has it pending", async () => {
@@ -104,7 +104,7 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
       InvalidPaymentStateError,
     );
     assert.equal(error.status, "pending");
-    assert.equal(CapturesSent(id), 1);
+    assert.equal(await CapturesSent(id), 1);
   });
 
   it("keeps a 422 on a capture a PaymentError while the payment still has no capture", async () => {

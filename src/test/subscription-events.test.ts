@@ -27,7 +27,7 @@ import {
   StandIn,
   TEST_TIMEOUT,
   WebhookBody,
-  QuietStandIn,
+  SentRequests,
 } from "./support/helpers";
 
 const HANDLER = "mollie-module-events";
@@ -202,14 +202,12 @@ async function subscriptionReadsDuring<T>(
     child: "",
   };
   const path = `/v2/customers/${parent}/subscriptions/${child}`;
-  await QuietStandIn();
-  const before = PrimaryAccount().requests.length;
+  const before = (await SentRequests()).length;
   const result = await work();
-  await QuietStandIn();
   return [
     result,
-    PrimaryAccount()
-      .requests.slice(before)
+    (await SentRequests())
+      .slice(before)
       .filter((request) => request.method === "GET" && request.path === path)
       .length,
   ];

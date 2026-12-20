@@ -14,7 +14,7 @@ import { Holds, IsObject } from "./support/metadata-model";
 import { NewPayer } from "./support/payers";
 import {
   Key,
-  PrimaryAccount,
+  SentRequests,
   Reference,
   Rejected,
   RequireStandIn,
@@ -75,8 +75,8 @@ async function endedAtPeriodEnd(payer: Awaited<ReturnType<typeof NewPayer>>) {
   return subscription;
 }
 
-function customerPatches(customerId: string): number {
-  return PrimaryAccount().requests.filter(
+async function customerPatches(customerId: string): Promise<number> {
+  return (await SentRequests()).filter(
     (request) =>
       request.method === "PATCH" &&
       request.path === `/v2/customers/${customerId}`,
@@ -181,13 +181,13 @@ describe("[mollie] an early end whose record would not fit the customer's metada
       const payer = await customerHolding(metadata);
       assert.ok(bytes(metadata) <= LIMIT);
       const subscription = await endedAtPeriodEnd(payer);
-      const patches = customerPatches(payer.customer);
+      const patches = await customerPatches(payer.customer);
       const error = await Rejected(
         CancelSubscription(subscription.id, Key(), "now"),
         SubscriptionError,
       );
       assert.match(error.message, /no room to record the early end/);
-      assert.equal(customerPatches(payer.customer), patches);
+      assert.equal(await customerPatches(payer.customer), patches);
       assert.deepEqual(await storedMetadata(payer.customer), metadata);
     });
   }
@@ -199,13 +199,13 @@ describe("[mollie] an early end whose record would not fit the customer's metada
     assert.ok(metadata.length < LIMIT - overhead);
     const payer = await customerHolding(metadata);
     const subscription = await endedAtPeriodEnd(payer);
-    const patches = customerPatches(payer.customer);
+    const patches = await customerPatches(payer.customer);
     const error = await Rejected(
       CancelSubscription(subscription.id, Key(), "now"),
       SubscriptionError,
     );
     assert.match(error.message, /no room to record the early end/);
-    assert.equal(customerPatches(payer.customer), patches);
+    assert.equal(await customerPatches(payer.customer), patches);
   });
 });
 

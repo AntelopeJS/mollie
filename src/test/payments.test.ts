@@ -32,7 +32,8 @@ import {
   RequireStandIn,
   ReturnUrl,
   SettledPayment,
-  StandIn,
+  QuietStandIn,
+  SentRequests,
   TEST_TIMEOUT,
   Within,
 } from "./support/helpers";
@@ -133,7 +134,7 @@ describe("[mollie] authorize and capture, settled the way Mollie settles", funct
       },
       Key(),
     );
-    const sent = SentPaymentRequest(reference);
+    const sent = await SentPaymentRequest(reference);
     assert.equal(sent.body.captureMode, "manual");
     assert.deepEqual(sent.body.method, [
       "creditcard",
@@ -168,8 +169,8 @@ describe("[mollie] authorize and capture, settled the way Mollie settles", funct
 });
 
 /** The one payment-creation request the primary account received for `reference`, whatever other tests send meanwhile. */
-function SentPaymentRequest(reference: string) {
-  const sent = PrimaryAccount().requests.filter(
+async function SentPaymentRequest(reference: string) {
+  const sent = (await SentRequests()).filter(
     (request) =>
       request.method === "POST" &&
       request.path === "/v2/payments" &&
@@ -194,7 +195,7 @@ describe("[mollie] the hosted page language", function () {
       },
       Key(),
     );
-    return SentPaymentRequest(reference).body.locale;
+    return (await SentPaymentRequest(reference)).body.locale;
   }
 
   it("presets the language a payer asked for, in the region Mollie offers it in", async function () {
@@ -299,7 +300,8 @@ describe("[mollie] payments edge cases", function () {
   it("does not read an account suspension (422) as a payment-state refusal", async function () {
     RequireStandIn(this);
     const id = await PaidPayment();
-    StandIn().outage = 422;
+    const standIn = await QuietStandIn();
+    standIn.outage = 422;
     try {
       const error = await Rejected(
         RefundPayment({ payment: id, amount: EUR(100) }, Key()),
@@ -310,7 +312,7 @@ describe("[mollie] payments edge cases", function () {
         `must not be ${InvalidPaymentStateError.name}`,
       );
     } finally {
-      StandIn().outage = undefined;
+      standIn.outage = undefined;
     }
   });
 
