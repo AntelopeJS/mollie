@@ -6,9 +6,11 @@ import {
   Key,
   PrimaryAccount,
   Reference,
+  SentRequests,
   SettledPayment,
   QuietStandIn,
 } from "./helpers";
+import type { MollieStandIn } from "../stand-in/server";
 
 const EUR = (value: number) => ({ value, currency: "EUR" });
 
@@ -38,13 +40,13 @@ export function PaymentPath(id: string, tail = ""): RegExp {
   return new RegExp(`^/v2/payments/${id}${tail}$`);
 }
 
-export function Sent(method: string, path: RegExp): number {
-  return PrimaryAccount().requests.filter(
+export async function Sent(method: string, path: RegExp): Promise<number> {
+  return (await SentRequests()).filter(
     (request) => request.method === method && path.test(request.path),
   ).length;
 }
 
-export function CapturesSent(id: string): number {
+export async function CapturesSent(id: string): Promise<number> {
   return Sent("POST", PaymentPath(id, "/captures"));
 }
 
@@ -54,11 +56,15 @@ export function CapturesHeld(id: string): number {
   ).length;
 }
 
-/** Runs `arm` as the next capture of the payment reaches Mollie, so it acts only on the reads that follow. */
-export async function OnceCaptured(id: string, arm: () => void): Promise<void> {
-  (await QuietStandIn()).interceptions.push({
+/** Runs `arm` on the drained stand-in as the next capture of the payment reaches Mollie, so it acts only on the reads that follow. */
+export async function OnceCaptured(
+  id: string,
+  arm: (standIn: MollieStandIn) => void,
+): Promise<void> {
+  const standIn = await QuietStandIn();
+  standIn.interceptions.push({
     method: "POST",
     path: PaymentPath(id, "/captures"),
-    run: arm,
+    run: () => arm(standIn),
   });
 }

@@ -14,9 +14,9 @@ import type {
 
 export interface PaymentHooks {
   baseUrl: string;
-  notify(account: Account, payment: MolliePayment): void;
+  notify(account: Omit<Account, "requests">, payment: MolliePayment): void;
   /** Called with each capture created `pending`; decides when it settles. */
-  captured(account: Account, capture: MollieCapture): void;
+  captured(account: Omit<Account, "requests">, capture: MollieCapture): void;
 }
 
 export type Body = JsonObject;
@@ -94,7 +94,10 @@ export function AssertWebhookUrl(value: JsonValue | undefined): void {
   }
 }
 
-function chargeableMandate(account: Account, body: Body): MollieMandate {
+function chargeableMandate(
+  account: Omit<Account, "requests">,
+  body: Body,
+): MollieMandate {
   const customerId = Text(body.customerId);
   if (!account.customers.has(customerId)) {
     throw Unprocessable(
@@ -186,7 +189,7 @@ function isSequenceType(
   return SEQUENCE_TYPES.some((sequenceType) => sequenceType === value);
 }
 
-function draftOf(account: Account, body: Body): Draft {
+function draftOf(account: Omit<Account, "requests">, body: Body): Draft {
   const customerId = TextOf(body.customerId);
   if (customerId !== undefined && account.deletedCustomers.has(customerId)) {
     throw CustomerGone("customerId");
@@ -220,7 +223,7 @@ function draftOf(account: Account, body: Body): Draft {
 }
 
 export function CreatePaymentRecord(
-  account: Account,
+  account: Omit<Account, "requests">,
   hooks: PaymentHooks,
   body: Body,
 ): MolliePayment {
@@ -279,7 +282,10 @@ function declineAtOnce(payment: MolliePayment): void {
   payment._links = { self: payment._links.self };
 }
 
-export function PaymentOf(account: Account, id: string): MolliePayment {
+export function PaymentOf(
+  account: Omit<Account, "requests">,
+  id: string,
+): MolliePayment {
   const payment = account.payments.get(id);
   if (!payment) throw NotFound("payment", id);
   return payment;
@@ -293,7 +299,7 @@ function mandateMethodOf(paymentMethod: string): MollieMandate["method"] {
 }
 
 function createMandate(
-  account: Account,
+  account: Omit<Account, "requests">,
   payment: MolliePayment,
   paymentMethod: string,
 ): void {
@@ -323,7 +329,10 @@ function validateLater(mandate: MollieMandate, lagMs: number): void {
   }, lagMs).unref();
 }
 
-type Transition = (account: Account, payment: MolliePayment) => void;
+type Transition = (
+  account: Omit<Account, "requests">,
+  payment: MolliePayment,
+) => void;
 
 const TRANSITIONS: Partial<Record<MolliePaymentStatus, Transition>> = {
   authorized: (_account, payment) => {
@@ -373,7 +382,7 @@ export function zero(amount: MollieAmount): string {
 }
 
 export function Transition(
-  account: Account,
+  account: Omit<Account, "requests">,
   hooks: PaymentHooks,
   payment: MolliePayment,
   status: MolliePaymentStatus,

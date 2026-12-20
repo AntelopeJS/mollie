@@ -77,7 +77,7 @@ function readStartDate(value: JsonValue | undefined): string {
 }
 
 function assertUniqueDescription(
-  account: Account,
+  account: Omit<Account, "requests">,
   customerId: string,
   description: JsonValue | undefined,
 ): string {
@@ -100,7 +100,7 @@ function assertUniqueDescription(
 }
 
 function SubscriptionOf(
-  account: Account,
+  account: Omit<Account, "requests">,
   customerId: string,
   id: string,
 ): MollieSubscription {
@@ -238,7 +238,7 @@ function advance(date: string, interval: string): string {
 }
 
 export function RenewSubscription(
-  account: Account,
+  account: Omit<Account, "requests">,
   hooks: PaymentHooks,
   subscription: MollieSubscription,
 ): MolliePayment {

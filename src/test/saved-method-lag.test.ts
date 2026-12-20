@@ -20,7 +20,7 @@ import {
   Reference,
   RequireStandIn,
   ReturnUrl,
-  StandIn,
+  SentRequests,
   TEST_TIMEOUT,
   WebhookBody,
   QuietStandIn,
@@ -136,11 +136,12 @@ async function withMandateLag<T>(
 /** Runs `work` while every mandate read is answered after {@link SLOW_READ_MS}. */
 async function withSlowMandateReads<T>(work: () => Promise<T>): Promise<T> {
   const slow = { method: "GET", path: MANDATE_READ, ms: SLOW_READ_MS };
-  (await QuietStandIn()).latencies.push(slow);
+  const { latencies } = await QuietStandIn();
+  latencies.push(slow);
   try {
     return await work();
   } finally {
-    StandIn().latencies.splice(StandIn().latencies.indexOf(slow), 1);
+    latencies.splice(latencies.indexOf(slow), 1);
   }
 }
 
@@ -149,7 +150,7 @@ async function withSlowMandateReads<T>(work: () => Promise<T>): Promise<T> {
  * 503, enough to fail every read of the whole mandate budget.
  */
 async function withFailingMandateReads<T>(work: () => Promise<T>): Promise<T> {
-  const { faults } = StandIn();
+  const { faults } = await QuietStandIn();
   const failing = Array.from({ length: FAILED_READS }, () => ({
     method: "GET",
     path: MANDATE_READ,
@@ -241,19 +242,17 @@ describe("[mollie] the wait for a saved card's mandate", function () {
   it("sends a bounded number of mandate reads however many callers wait on one payment", async () => {
     await withMandateLag("creditcard", STUCK_MS, async () => {
       const { payment } = await paidSavingPayment("creditcard", LEFT_MS);
-      const account = PrimaryAccount();
-      const reads = () =>
-        account.requests.filter(
+      const reads = async () =>
+        (await SentRequests()).filter(
           (request) =>
             request.method === "GET" && MANDATE_READ.test(request.path),
         ).length;
-      await QuietStandIn();
-      const before = reads();
+      const before = await reads();
       const answers = await Promise.all(
         Array.from({ length: CALLERS }, () => GetPayment(payment)),
       );
       assert.ok(answers.every((answer) => answer.status === "succeeded"));
-      const sent = reads() - before;
+      const sent = (await reads()) - before;
       assert.ok(
         sent <= LEFT_MS / MANDATE_POLL_MS + 1,
         `${CALLERS} callers sent ${sent} mandate reads`,

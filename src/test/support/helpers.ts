@@ -36,25 +36,49 @@ export function ReturnUrl(): string {
   return RETURN_URL;
 }
 
-export function StandIn(): MollieStandIn {
+type SeededState =
+  | "faults"
+  | "interceptions"
+  | "delays"
+  | "latencies"
+  | "outage";
+
+function AnyStandIn(): MollieStandIn {
   const standIn = CurrentHarness().standIn;
   if (!standIn) throw new Error("This test needs the stand-in");
   return standIn;
 }
 
 /**
+ * The stand-in without the state a webhook delivery still in flight could
+ * consume or add to. Seed faults, interceptions, delays, latencies or an
+ * outage, or read an account's request log, through {@link QuietStandIn}.
+ */
+export function StandIn(): Omit<MollieStandIn, SeededState> {
+  return AnyStandIn();
+}
+
+/**
  * The stand-in once every webhook delivery it fired has been handled. Seed
- * faults, interceptions and delays, or read the request log, through it, so a
- * delivery's own module requests cannot consume or add to them.
+ * faults, interceptions, delays, latencies or an outage, or read the request
+ * log, through it, so a delivery's own module requests cannot consume or add
+ * to them.
  */
 export async function QuietStandIn(): Promise<MollieStandIn> {
-  const standIn = StandIn();
+  const standIn = AnyStandIn();
   await standIn.drain();
   return standIn;
 }
 
-export function PrimaryAccount(): Account {
-  return StandIn().account(CurrentHarness().target.apiKey);
+/** The primary account's data, without its request log: read that through {@link SentRequests}. */
+export function PrimaryAccount(): Omit<Account, "requests"> {
+  return AnyStandIn().account(CurrentHarness().target.apiKey);
+}
+
+/** The primary account's request log once every webhook delivery the stand-in fired has been handled. */
+export async function SentRequests(): Promise<Account["requests"]> {
+  return (await QuietStandIn()).account(CurrentHarness().target.apiKey)
+    .requests;
 }
 
 export function SetRefundStatus(

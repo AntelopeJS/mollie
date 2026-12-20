@@ -13,6 +13,7 @@ import { CurrentHarness } from "./support/harness";
 import {
   Key,
   PrimaryAccount,
+  SentRequests,
   Reference,
   Rejected,
   RequireStandIn,
@@ -31,17 +32,17 @@ function callerOf(size: number) {
   return { pad: "x".repeat(size - Bytes({ pad: "" })) };
 }
 
-function subscriptionPosts(customer: string): number {
-  return PrimaryAccount().requests.filter(
+async function subscriptionPosts(customer: string): Promise<number> {
+  return (await SentRequests()).filter(
     (request) =>
       request.method === "POST" &&
       request.path === `/v2/customers/${customer}/subscriptions`,
   ).length;
 }
 
-function subscriptionPatches(id: string): number {
+async function subscriptionPatches(id: string): Promise<number> {
   const child = id.split(":")[1] ?? "";
-  return PrimaryAccount().requests.filter(
+  return (await SentRequests()).filter(
     (request) =>
       request.method === "PATCH" && request.path.endsWith(`/${child}`),
   ).length;
@@ -95,7 +96,7 @@ describe("[mollie] a subscription's metadata keeps room to cancel it", function 
     );
     assert.match(error.message, /1,024 bytes/);
     assert.match(error.message, ROOM);
-    assert.equal(subscriptionPosts(payer.customer), 0);
+    assert.equal(await subscriptionPosts(payer.customer), 0);
     assert.deepEqual(await ListSubscriptions(payer.customer), []);
   });
 
@@ -138,7 +139,7 @@ describe("[mollie] a subscription's metadata keeps room to cancel it", function 
         },
       },
     });
-    const patches = subscriptionPatches(created.id);
+    const patches = await subscriptionPatches(created.id);
     for (const timing of ["now", "period_end"] satisfies CancellationTiming[]) {
       const error = await Rejected(
         CancelSubscription(created.id, Key(), timing),
@@ -147,7 +148,7 @@ describe("[mollie] a subscription's metadata keeps room to cancel it", function 
       assert.match(error.message, new RegExp(created.id));
       assert.match(error.message, /1,024 bytes/);
     }
-    assert.equal(subscriptionPatches(created.id), patches);
+    assert.equal(await subscriptionPatches(created.id), patches);
     const read = await GetSubscription(created.id);
     assert.deepEqual([read.status, read.cancelAtPeriodEnd], ["active", false]);
   });
@@ -167,7 +168,7 @@ describe("[mollie] a subscription's metadata keeps room to cancel it", function 
         metadata: { ...held.metadata, metadata: callerOf(OVER_BUDGET_BYTES) },
       },
     });
-    const posts = subscriptionPosts(payer.customer);
+    const posts = await subscriptionPosts(payer.customer);
     const replayed = await create(
       payer,
       callerOf(OVER_BUDGET_BYTES),
@@ -175,7 +176,7 @@ describe("[mollie] a subscription's metadata keeps room to cancel it", function 
       key,
     );
     assert.equal(replayed.id, created.id);
-    assert.equal(subscriptionPosts(payer.customer), posts);
+    assert.equal(await subscriptionPosts(payer.customer), posts);
   });
 
   it("says a reference that alone overflows the room leaves none, not a negative count", async () => {

@@ -208,7 +208,10 @@ function stored(metadata: JsonValue): JsonValue {
   return structuredClone(metadata);
 }
 
-function seedPayment(account: Account, seed: SeedPayment): void {
+function seedPayment(
+  account: Omit<Account, "requests">,
+  seed: SeedPayment,
+): void {
   const payment: MolliePayment = {
     resource: "payment",
     id: seed.id,
@@ -227,7 +230,10 @@ function seedPayment(account: Account, seed: SeedPayment): void {
 }
 
 /** Stores a fixture's records in the stand-in account, as Mollie would hold them. */
-export function SeedFixture(account: Account, fixture: Fixture): void {
+export function SeedFixture(
+  account: Omit<Account, "requests">,
+  fixture: Fixture,
+): void {
   const { customer, subscription, payments, refund, capture } = fixture.seed;
   if (customer) {
     account.customers.set(customer.id, {

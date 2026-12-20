@@ -24,7 +24,7 @@ import {
 } from "./state";
 
 export interface Request {
-  account: Account;
+  account: Omit<Account, "requests">;
   hooks: PaymentHooks;
   params: string[];
   query: URLSearchParams;
@@ -128,7 +128,10 @@ function payCaptured(payment: MolliePayment, captured: string): void {
   });
 }
 
-function capturesOf(account: Account, paymentId: string): MollieCapture[] {
+function capturesOf(
+  account: Omit<Account, "requests">,
+  paymentId: string,
+): MollieCapture[] {
   return [...account.captures.values()].filter(
     (capture) => capture.paymentId === paymentId,
   );
@@ -172,7 +175,7 @@ export type CaptureOutcome = Exclude<MollieCapture["status"], "pending">;
 
 /** What Mollie does once it has processed a pending capture. */
 export function SettleCapture(
-  account: Account,
+  account: Omit<Account, "requests">,
   hooks: PaymentHooks,
   capture: MollieCapture,
   outcome: CaptureOutcome,
@@ -284,7 +287,7 @@ function moveRefunded(
  * reads `refunded`.
  */
 export function ReportAmount(
-  account: Account,
+  account: Omit<Account, "requests">,
   paymentId: string,
   field: PaymentAmount,
   value: string | undefined,
@@ -307,7 +310,7 @@ const UNSUCCESSFUL: ReadonlySet<MollieRefund["status"]> = new Set([
  * payment's `amountRefunded` follows the refund into and out of `refunded`.
  */
 export function ReviseRefund(
-  account: Account,
+  account: Omit<Account, "requests">,
   refund: MollieRefund,
   status: MollieRefund["status"],
 ): void {

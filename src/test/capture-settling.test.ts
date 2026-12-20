@@ -12,6 +12,7 @@ import { GetAccount } from "../accounts";
 import { CurrentHarness } from "./support/harness";
 import {
   Key,
+  QuietStandIn,
   Rejected,
   RequireStandIn,
   SettledPayment,
@@ -50,8 +51,8 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
     RequireStandIn(this);
   });
 
-  afterEach(() => {
-    const standIn = StandIn();
+  afterEach(async () => {
+    const standIn = await QuietStandIn();
     standIn.captureDelayMs = 100;
     standIn.captureOutcome = "succeeded";
     standIn.outage = undefined;
@@ -69,8 +70,11 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
       InvalidPaymentStateError,
     );
     assert.equal(error.status, "pending");
-    assert.equal(Sent("POST", PaymentPath(id, "/release-authorization")), 0);
-    assert.equal(Sent("DELETE", PaymentPath(id)), 0);
+    assert.equal(
+      await Sent("POST", PaymentPath(id, "/release-authorization")),
+      0,
+    );
+    assert.equal(await Sent("DELETE", PaymentPath(id)), 0);
     StandIn().settleCaptures(CurrentHarness().target.apiKey);
     assert.deepEqual(Captured(await SettledPayment(id)), ["succeeded", 1000]);
   });
@@ -96,7 +100,7 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
     const first = await Rejected(CapturePayment(id, key, TEN), PaymentError);
     const replay = await Rejected(CapturePayment(id, key, TEN), PaymentError);
     assert.equal(replay.providerCode, first.providerCode);
-    assert.equal(CapturesSent(id), 1);
+    assert.equal(await CapturesSent(id), 1);
   });
 
   it("leaves a capture under another key after a failed one to Mollie", async () => {
@@ -108,7 +112,7 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
       !IsInterfaceError(error, InvalidPaymentStateError),
       `must not be ${InvalidPaymentStateError.name}`,
     );
-    assert.equal(CapturesSent(id), 2);
+    assert.equal(await CapturesSent(id), 2);
   });
 
   it("releases a hold whose capture failed", async () => {
@@ -121,8 +125,8 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
   it("returns pending within one poll of the budget when Mollie is slow to answer a read", async () => {
     StandIn().captureDelayMs = undefined;
     const id = await AuthorizedHold();
-    await OnceCaptured(id, () =>
-      StandIn().delays.push({
+    await OnceCaptured(id, (standIn) =>
+      standIn.delays.push({
         method: "GET",
         path: PaymentPath(id),
         ms: SLOW_READ_MS,
@@ -139,11 +143,11 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
   it("returns pending with the amount when a read fails after Mollie accepted the capture", async () => {
     const id = await AuthorizedHold();
     const key = Key();
-    await OnceCaptured(id, () => {
-      StandIn().outage = UNAVAILABLE;
+    await OnceCaptured(id, (standIn) => {
+      standIn.outage = UNAVAILABLE;
     });
     const payment = await CapturePayment(id, key, TEN);
-    StandIn().outage = undefined;
+    (await QuietStandIn()).outage = undefined;
     assert.deepEqual(Captured(payment), ["pending", 1000]);
     assert.equal(CapturesHeld(id), 1);
     assert.deepEqual(Captured(await CapturePayment(id, key, TEN)), [
