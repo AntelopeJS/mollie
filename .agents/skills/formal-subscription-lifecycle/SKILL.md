@@ -9,7 +9,7 @@ description: TLA+ models of @antelopejs/mollie's CreateSubscription and CancelSu
 
 The models treat each Mollie request as one step, and TLC checks every order of those steps across concurrent calls within the bounds below.
 
-- `SubscriptionCreation.tla` models creation for one customer and one key. `SubscriptionCancellation.tla` models cancellation of the subscriptions of one customer. Each condition carries a `\* file.ts:NN` comment.
+- `SubscriptionCreation.tla` models creation for one customer and one key. `SubscriptionCancellation.tla` models cancellation of the subscriptions of one customer. Each condition carries a comment naming the function it models.
 - Each spec has two configurations. `<spec>.ci.cfg` is the CI configuration and `<spec>.cfg` the full one.
 - `<spec>.map.mjs` is the view for reading results with `/statechart`.
 
@@ -70,7 +70,7 @@ Read each TLC result with the pstack `/statechart` skill, with `<spec>.map.mjs` 
 
 A step order is a modeling error when the code cannot produce it, for example one request split in two, or two requests the model merged that the code sends apart. Replay the counterexample against the stand-in, one action per step, with the coverage record below:
 
-- Wrap `globalThis.fetch` in the test: the module's client calls it per request (client.ts:109-120). Hold a request on a latch to order two calls, or let a request reach the stand-in and then throw to lose its answer.
+- Wrap `globalThis.fetch` in the test: the module's client calls it per request (`send` in client.ts). Hold a request on a latch to order two calls, or let a request reach the stand-in and then throw to lose its answer.
 - `StandIn().faults` fails the next matching request before it applies; `PrimaryAccount().declinesAtCreation` makes Mollie decline a first charge in its creating response; `CurrentHarness().policy.decliningMandates` makes the test payer fail an `open` charge shortly after.
 - `Within(offset, work)` moves the clock past Mollie's hour so the stand-in forgets a key.
 
@@ -78,7 +78,7 @@ Assert only what a user observes: what the interface returns and what the stand-
 
 ## Changing the model
 
-- For an intended code change, edit the action that maps to that code, keep the `\* file.ts:NN` comment on each condition and update its line, then run both configurations.
+- For an intended code change, edit the action that maps to that code, keep the comment naming the function on each condition, then run both configurations.
 - Never weaken or drop a rule to make the check pass. A fixed finding leaves `CREATION_FINDINGS` or `CANCELLATION_FINDINGS` in `check.mjs` once its replay passes. A new finding goes there with its counterexample length, and into this file with its replay.
 - When you change the bounds of a `.ci.cfg`, rerun the scratch changes below on it. The CI configuration must still catch each one.
 - Move the sync commit forward only after you confirm that the model describes the code at the newer commit.
@@ -87,25 +87,25 @@ Assert only what a user observes: what the interface returns and what the stand-
 
 | Model action | Code |
 | --- | --- |
-| `List` | `CreateSubscription` validates and reads the mandate (creation.ts:372-388, `ChargeableMandate` 90-123), then `createAtMollie` calls `existingFor` (125-138, 177-182) |
-| `PostSub` | `createAtMollie` POSTs `subscriptionBody` under the key (140-162, 183-192); the client sends `Idempotency-Key` on POST only (client.ts:21, 137-140) |
-| `Get` | `create` reads the subscription back (360-370, `readSubscription` 164-175); `settleFirstPeriod` branches on `refused` and `firstPayment` (334-346); `ReadOwnSubscription` (records.ts:117-135) |
-| `Earlier` | `settleFirstPeriod` calls `earlierCharge` (232-248, 347-352) |
-| `PostCharge` | `chargeFirstPeriod` POSTs under `<key>:first-period` (250-276) |
-| `PatchFirst` | `updateOwn` with `firstPayment` (195-208, 354), `MergeOwn` (metadata.ts:99-106), `CompleteRecord` (records.ts:294-310) |
-| `PatchRefused` | `refuse` PATCHes `refused` (290-303, from 353) |
-| `Recheck` | `settleFailedEarlierCharge` reads the subscription again (315-332, from 348-350) |
-| `Cancel` | `cancelRefused` (278-288), from `refuse` (301), a replay (342-345) and `settleFailedEarlierCharge` (330) |
-| `lost` in a write | Mollie applied it and the call still rejects: a lost answer, or a `subscription.created` or `subscription.canceled` handler that throws after the last write (creation.ts:393, changes.ts:147-149, events.ts:37-41) |
-| `Fail` | a request that throws before Mollie applied it (client.ts:62-88, 109-120), a read that fails, or a stopped process |
+| `List` | `CreateSubscription` validates and reads the mandate (`ChargeableMandate`), then `createAtMollie` calls `existingFor` |
+| `PostSub` | `createAtMollie` POSTs `subscriptionBody` under the key; the client sends `Idempotency-Key` on POST only (`IDEMPOTENT_METHODS` in client.ts) |
+| `Get` | `create` reads the subscription back (`readSubscription`); `settleFirstPeriod` branches on `refused` and `firstPayment`; `ReadOwnSubscription` (records.ts) |
+| `Earlier` | `settleFirstPeriod` calls `earlierCharge` |
+| `PostCharge` | `chargeFirstPeriod` POSTs under `<key>:first-period` |
+| `PatchFirst` | `updateOwn` with `firstPayment`, `MergeOwn` (metadata.ts), `CompleteRecord` (records.ts) |
+| `PatchRefused` | `refuse` PATCHes `refused` |
+| `Recheck` | `settleFailedEarlierCharge` reads the subscription again |
+| `Cancel` | `cancelRefused`, from `refuse`, a replay in `settleFirstPeriod` and `settleFailedEarlierCharge` |
+| `lost` in a write | Mollie applied it and the call still rejects: a lost answer, or a `subscription.created` or `subscription.canceled` handler that throws after the last write (`CreateSubscription`, `cancel`, `Raise`) |
+| `Fail` | a request that throws before Mollie applied it (`send` in client.ts), a read that fails, or a stopped process |
 | `Expire`, `LateFailure` | Mollie forgets a key after an hour (`src/test/stand-in/SOURCES.md`, Idempotency); Mollie settles the first charge after the call returned |
-| `Listed` | `ShownSubscription` (records.ts:142-151), from `ListSubscriptions` (changes.ts:56-75) and `LoadRecord` (records.ts:313-327), which `GetSubscription` and `CancelSubscription` call |
-| `Load` | `LoadRecord` with `earlyEndOf` (records.ts:228-244), `ToSubscription`'s ending (mapping.ts:93-110), `cancel` (changes.ts:126-151), `replayOrRefuse` and `isSameRequest` (77-96) |
-| `PatchMark`, `Delete` | `cancelAtMollie` (changes.ts:125-142); its room check (134-138) rejects before the PATCH and sends nothing, a call that ends with no state change, which `Fail` covers |
-| `ReadCustomer`, `PatchCustomer` | `endEarly` (changes.ts:114-124), `RecordEarlyEnd` with `oneAtATime` (records.ts:246-290) |
-| no action | `UpdateSubscriptionPaymentMethod` (changes.ts:186-209), the webhook path (`DispatchChargeEvents`, events.ts:75-98, `SubscriptionOfPayment`) |
+| `Listed` | `ShownSubscription` (records.ts), from `ListSubscriptions` (changes.ts) and `LoadRecord` (records.ts), which `GetSubscription` and `CancelSubscription` call |
+| `Load` | `LoadRecord` with `earlyEndOf` (records.ts), `ToSubscription`'s ending (`endingOf` in mapping.ts), `cancel`, `replayOrRefuse` and `isSameRequest` (changes.ts) |
+| `PatchMark`, `Delete` | `cancelAtMollie` (changes.ts); its room check rejects before the PATCH and sends nothing, a call that ends with no state change, which `Fail` covers |
+| `ReadCustomer`, `PatchCustomer` | `endEarly` (changes.ts), `RecordEarlyEnd` with `oneAtATime` (records.ts) |
+| no action | `UpdateSubscriptionPaymentMethod` (changes.ts), the webhook path (`DispatchChargeEvents` in events.ts, `SubscriptionOfPayment`) |
 
-The specs and the source lines above describe the code with F3's fix (#52), F1's fix (#53) and F2's fix (#54) on AntelopeJS/mollie `main`.
+The specs and the functions above describe the code with F3's fix (#52), F1's fix (#53) and F2's fix (#54) on AntelopeJS/mollie `main`.
 
 ## Bounds and what is left out
 
@@ -113,7 +113,7 @@ The creation spec runs 2 (CI) or 3 (full) calls under one key for one customer, 
 
 The models leave out:
 
-- trial and anchor starts, which never charge or refuse, and request validation, the room check of the metadata (creation.ts:160, from 410) and the mandate read, which write nothing.
+- trial and anchor starts, which never charge or refuse, and request validation, the room check of the metadata (`assertRoomToCancel`) and the mandate read, which write nothing.
 - the 250-payment page `earlierCharge` reads: the model sees every charge of the customer, and docs/4.subscriptions.md states the bound.
 - a replay whose body differs from the first request's, such as a `startDate` across an Amsterdam midnight, which Mollie answers 400 while it remembers the key; Mollie's 409 to a replay racing its original; a request Mollie applies after the client timed out.
 - retries of a cancellation under the same key: two attempts each grow the cancellation spec past 4.5 million states.

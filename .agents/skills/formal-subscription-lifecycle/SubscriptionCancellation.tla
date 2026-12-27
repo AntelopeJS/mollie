@@ -58,7 +58,7 @@ Answer(x, a) == /\ pc' = [pc EXCEPT ![x] = "done"]
 
 (* What ToSubscription reports: canceled at Mollie with a period_end mark *)
 (* and no early end is cancelAtPeriodEnd; any other canceled one has      *)
-(* ended (mapping.ts:93-110).                                              *)
+(* ended (endingOf in mapping.ts).                                         *)
 EndingLater(s) == status[s] = "canceled" /\ mark[s].timing = "period_end" /\ ended[s] = NoKey
 HasEnded(s) == status[s] = "canceled" /\ ~EndingLater(s)
 
@@ -72,13 +72,13 @@ Load(x) ==
       same == mark[s].key = KeyOf(x) \/ ended[s] = KeyOf(x)
   IN
   /\ pc[x] = "idle"
-  /\ IF HasEnded(s)                                  \* changes.ts:163-165, 98-118
+  /\ IF HasEnded(s)                                  \* cancel, replayOrRefuse
      THEN Answer(x, IF same THEN "ok" ELSE "error")
-     ELSE IF EndingLater(s) /\ t = "period_end"     \* changes.ts:166
+     ELSE IF EndingLater(s) /\ t = "period_end"     \* cancel
      THEN Answer(x, "ok")
-     ELSE IF EndingLater(s)                          \* changes.ts:167-168
+     ELSE IF EndingLater(s)                          \* cancel
      THEN Go(x, "readCustomer")
-     ELSE Go(x, "patchMark")                         \* changes.ts:169-176
+     ELSE Go(x, "patchMark")                         \* cancel
   /\ UNCHANGED <<status, mark, ended, copy>>
 
 (* cancelAtMollie PATCHes the metadata it loaded plus the cancel mark.    *)
@@ -86,7 +86,7 @@ PatchMark(x) ==
   LET s == x[1]
   IN
   /\ pc[x] = "patchMark"
-  /\ IF status[s] = "canceled"                       \* changes.ts:139
+  /\ IF status[s] = "canceled"                       \* cancelAtMollie
      THEN /\ Answer(x, "error")
           /\ UNCHANGED mark
      ELSE /\ mark' = [mark EXCEPT ![s] = [timing |-> x[2], key |-> KeyOf(x)]]
@@ -98,7 +98,7 @@ Delete(x) ==
   LET s == x[1]
   IN
   /\ pc[x] = "delete"
-  /\ IF status[s] = "canceled"                       \* changes.ts:140
+  /\ IF status[s] = "canceled"                       \* cancelAtMollie
      THEN /\ Answer(x, "error")
           /\ UNCHANGED status
      ELSE /\ status' = [status EXCEPT ![s] = "canceled"]
@@ -111,8 +111,8 @@ Writing == {y \in Calls : pc[y] = "patchCustomer"}
 
 ReadCustomer(x) ==
   /\ pc[x] = "readCustomer"
-  /\ Writing = {}                                    \* records.ts:246-265, 280
-  /\ copy' = [copy EXCEPT ![x] = ended]              \* records.ts:281
+  /\ Writing = {}                                    \* oneAtATime, RecordEarlyEnd
+  /\ copy' = [copy EXCEPT ![x] = ended]              \* RecordEarlyEnd
   /\ Go(x, "patchCustomer")
   /\ UNCHANGED <<status, mark, ended>>
 
@@ -120,7 +120,7 @@ ReadCustomer(x) ==
 (* this subscription's early end. Then it reads the subscription back.    *)
 PatchCustomer(x) ==
   /\ pc[x] = "patchCustomer"
-  /\ ended' = [copy[x] EXCEPT ![x[1]] = KeyOf(x)]    \* records.ts:282-290
+  /\ ended' = [copy[x] EXCEPT ![x[1]] = KeyOf(x)]    \* RecordEarlyEnd
   /\ copy' = [copy EXCEPT ![x] = NoCopy]
   /\ \E lost \in BOOLEAN : Answer(x, IF lost THEN "error" ELSE "endedEarly")
   /\ UNCHANGED <<status, mark>>

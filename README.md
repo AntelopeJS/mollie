@@ -44,7 +44,7 @@ It needs no other module. It uses no Redis, no database and no API module.
 - `webhookUrl` is the public URL of your route that passes Mollie's deliveries to `VerifyWebhook`. The module sends it with every payment and subscription it creates. Without it, Mollie calls nothing, so the module raises no payment event and reports no subscription renewal. Mollie refuses a `localhost` URL.
 - `accounts` holds further Mollie accounts, each with its own `apiKey` and `webhookUrl`. The key of each entry is the name that callers pass as the trailing `provider` argument of an interface function. The top-level account is the default.
 - `apiUrl` is the base URL of the Mollie API. It defaults to `https://api.mollie.com`. The test suite points it at a local stand-in.
-- `settleTimeoutMs` is how long `CapturePayment` waits for Mollie to apply a capture, in every account. It defaults to 10 seconds. `0` returns as soon as Mollie accepts the capture. Any value but a finite number, 0 or more, makes the module refuse to start.
+- `settleTimeoutMs` is how long `CapturePayment` waits for Mollie to apply a capture, in every account. It defaults to 10 seconds. `0` returns as soon as Mollie accepts the capture. Any value but a whole number of milliseconds from 0 to 2,147,483,647 makes the module refuse to start.
 
 The module uses API keys only. It does not support Mollie Connect or OAuth.
 

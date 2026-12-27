@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createServer, type Server } from "node:http";
+import { createServer, type RequestListener, type Server } from "node:http";
 
 import { MollieClient } from "../mollie/client";
 import { MollieApiError } from "../mollie/errors";
@@ -134,4 +134,64 @@ describe("[mollie] client, on answers Mollie does not document", () => {
     );
     assert.equal(error.status, 200);
   });
+});
+
+/** Runs `work` against a server on a free port that answers with `answer`. */
+async function serving(
+  answer: RequestListener,
+  work: (origin: string) => Promise<void>,
+): Promise<void> {
+  const server = createServer(answer);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!IsTcpAddress(address)) throw new Error("not listening on TCP");
+  try {
+    await work(`http://127.0.0.1:${address.port}`);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+describe("[mollie] client, between it and Mollie", () => {
+  it("reports a connection lost while the answer arrives as Mollie unreachable", async () => {
+    const cutShort: RequestListener = (_message, response) => {
+      response.writeHead(200, { "content-length": "100" });
+      response.write('{"resource":', () => response.destroy());
+    };
+    await serving(cutShort, async (apiUrl) => {
+      const client = new MollieClient({ apiKey: "test_client", apiUrl });
+      for (const call of [
+        () => client.request(READ, IsMolliePayment),
+        () => client.execute({ method: "DELETE", path: READ.path }),
+      ]) {
+        assert.equal((await Rejected(call(), MollieApiError)).status, 0);
+      }
+    });
+  });
+
+  for (const base of ["/proxy", ""]) {
+    it(`reads the second page under an apiUrl with a path when its link starts with "${base}/v2"`, async () => {
+      const paths: (string | undefined)[] = [];
+      const twoPages: RequestListener = (message, response) => {
+        paths.push(message.url);
+        const href = `https://api.mollie.com${base}/v2/mandates?from=2`;
+        const isFirst = paths.length === 1;
+        response.end(
+          JSON.stringify(isFirst ? { _links: { next: { href } } } : {}),
+        );
+      };
+      await serving(twoPages, async (origin) => {
+        const client = new MollieClient({
+          apiKey: "test_client",
+          apiUrl: `${origin}/proxy`,
+        });
+        await client.list("/mandates", "mandates", IsMollieMandate);
+      });
+      assert.deepEqual(paths, [
+        "/proxy/v2/mandates",
+        "/proxy/v2/mandates?from=2",
+      ]);
+    });
+  }
 });

@@ -37,6 +37,12 @@ export interface MollieClientOptions {
   apiUrl?: string;
 }
 
+interface Answer {
+  ok: boolean;
+  status: number;
+  text: string;
+}
+
 interface HalLink {
   href: string;
 }
@@ -62,30 +68,28 @@ export class MollieClient {
   }
 
   async request<T>(request: MollieRequest, isAnswer: Guard<T>): Promise<T> {
-    const response = await this.send(request);
-    const text = await response.text();
-    if (!response.ok) {
-      throw errorOf(response.status, text);
+    const { ok, status, text } = await this.send(request);
+    if (!ok) {
+      throw errorOf(status, text);
     }
     const body = parsedJson(text);
     if (body === undefined) {
-      throw new MollieApiError(response.status, {
-        detail: `Mollie answered ${response.status} without a JSON body`,
+      throw new MollieApiError(status, {
+        detail: `Mollie answered ${status} without a JSON body`,
       });
     }
     if (!isAnswer(body)) {
-      throw new MollieApiError(response.status, {
-        detail: `Mollie answered ${response.status} with JSON that is not the resource asked for`,
+      throw new MollieApiError(status, {
+        detail: `Mollie answered ${status} with JSON that is not the resource asked for`,
       });
     }
     return body;
   }
 
   async execute(request: MollieRequest): Promise<void> {
-    const response = await this.send(request);
-    const text = await response.text();
-    if (!response.ok) {
-      throw errorOf(response.status, text);
+    const { ok, status, text } = await this.send(request);
+    if (!ok) {
+      throw errorOf(status, text);
     }
   }
 
@@ -110,14 +114,18 @@ export class MollieClient {
       if (embedded && Object.hasOwn(embedded, resource)) {
         items.push(...embedded[resource]);
       }
-      next = relativeLink(page._links?.next?.href);
+      next = this.relativeLink(page._links?.next?.href);
     }
     return items;
   }
 
-  private async send(request: MollieRequest): Promise<Response> {
+  /**
+   * Sends the request and reads the whole answer. A connection lost or timed
+   * out while the body arrives rejects like one that never opened.
+   */
+  private async send(request: MollieRequest): Promise<Answer> {
     try {
-      return await fetch(this.url(request), {
+      const response = await fetch(this.url(request), {
         method: request.method,
         headers: this.headers(request),
         body: request.body ? JSON.stringify(request.body) : undefined,
@@ -126,9 +134,25 @@ export class MollieClient {
           ...(request.signal ? [request.signal] : []),
         ]),
       });
+      return {
+        ok: response.ok,
+        status: response.status,
+        text: await response.text(),
+      };
     } catch (error) {
       throw MollieApiError.unreachable(error);
     }
+  }
+
+  /** The link's path below `apiUrl`, whose own path `url` adds back. */
+  private relativeLink(href: string | undefined): string | undefined {
+    if (!href) {
+      return undefined;
+    }
+    const { pathname, search } = new URL(href);
+    const base = new URL(this.apiUrl).pathname;
+    const isUnderBase = pathname.startsWith(`${base}${API_VERSION_PATH}/`);
+    return `${isUnderBase ? pathname.slice(base.length) : pathname}${search}`;
   }
 
   private url(request: MollieRequest): string {
@@ -193,12 +217,4 @@ function errorOf(status: number, text: string): MollieApiError {
       field: textField(body, "field"),
     }),
   );
-}
-
-function relativeLink(href: string | undefined): string | undefined {
-  if (!href) {
-    return undefined;
-  }
-  const url = new URL(href);
-  return `${url.pathname}${url.search}`;
 }

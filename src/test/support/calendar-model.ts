@@ -256,7 +256,7 @@ const yearEndInstant = fc
   .map(({ year, offset }) => Date.UTC(year, 11, 31, 22) + offset);
 
 /**
- * Instants from 1990 to 2100, weighted toward the two daylight-saving changes
+ * Instants from 1996 to 2100, weighted toward the two daylight-saving changes
  * (01:00 UTC on the last Sunday of March and October, and the local midnights
  * around them), the last four days of a month, February 29 and the year end.
  */

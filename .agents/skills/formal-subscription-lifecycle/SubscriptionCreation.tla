@@ -7,7 +7,7 @@
 (* it with the answer lost. Mollie remembers a POST's idempotency key for  *)
 (* an hour, so a key can be forgotten only once every call that was        *)
 (* running when Mollie stored it has ended: one call lasts far less than   *)
-(* an hour (client.ts:19, a 30 s timeout per request).                     *)
+(* an hour (REQUEST_TIMEOUT_MS in client.ts, 30 s per request).            *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
@@ -56,9 +56,9 @@ Running == {c \in Calls : pc[c] \notin {"idle", "done"}}
 
 (* ListSubscriptions, GetSubscription and CancelSubscription show a        *)
 (* subscription that carries the module's metadata, unless it carries the  *)
-(* refused mark and Mollie has ended it (records.ts:142-151, 322-323,      *)
-(* changes.ts:65-66). A caller's cancel mark keeps a refused one shown;    *)
-(* no call here cancels. Every subscription here carries the metadata.     *)
+(* refused mark and Mollie has ended it (ShownSubscription in records.ts). *)
+(* A caller's cancel mark keeps a refused one shown; no call here cancels. *)
+(* Every subscription here carries the metadata.                           *)
 Listed(i) == ~(subs[i].refused /\ subs[i].status = "canceled")
 
 Init ==
@@ -86,10 +86,10 @@ Hold(c, j, status, failedStep) ==
 (* existingFor lists the customer's subscriptions, newest first, and takes *)
 (* the first whose metadata carries the key. ValidateSubscriptionRequest   *)
 (* and the mandate read before it change nothing, so a failure there is a  *)
-(* call that never started (creation.ts:377-388).                          *)
+(* call that never started (CreateSubscription).                           *)
 List(c) ==
   /\ pc[c] = "idle"
-  /\ IF subs = <<>>                                  \* creation.ts:125-138, 181-182
+  /\ IF subs = <<>>                                  \* existingFor, createAtMollie
      THEN /\ Go(c, "postSub")
           /\ UNCHANGED target
      ELSE /\ Go(c, "get")
@@ -99,14 +99,14 @@ List(c) ==
 (* POST /customers/{id}/subscriptions with the key. A remembered key       *)
 (* answers what it answered first. Otherwise Mollie refuses a description  *)
 (* an active subscription of the customer already has (the same request   *)
-(* has the same description, creation.ts:157), and stores that 422 too.    *)
+(* has the same description, subscriptionBody), and stores that 422 too.   *)
 PostSub(c) ==
   LET fresh == ~keys.sub.held
       taken == \E i \in 1..Len(subs) : subs[i].status = "active"
       id == IF ~fresh THEN keys.sub.resp ELSE IF taken THEN 0 ELSE Len(subs) + 1
   IN
   /\ pc[c] = "postSub"
-  /\ subs' = IF fresh /\ ~taken                      \* creation.ts:183-192
+  /\ subs' = IF fresh /\ ~taken                      \* createAtMollie
              THEN Append(subs, [status |-> "active", refused |-> FALSE, first |-> FALSE])
              ELSE subs
   /\ keys' = IF fresh
@@ -127,8 +127,8 @@ Get(c) ==
   /\ pc[c] = "get"
   /\ snap' = [snap EXCEPT ![c] = [refused |-> s.refused, first |-> s.first]]
   /\ seen' = [seen EXCEPT ![c] = s.status]
-  /\ IF s.refused THEN Go(c, "cancel")                \* creation.ts:342-345
-     ELSE IF s.first THEN Answer(c, "ok")            \* creation.ts:346, 357
+  /\ IF s.refused THEN Go(c, "cancel")                \* settleFirstPeriod
+     ELSE IF s.first THEN Answer(c, "ok")            \* settleFirstPeriod
      ELSE Go(c, "earlier")
   /\ UNCHANGED <<subs, charges, keys, target, pay>>
 
@@ -140,10 +140,10 @@ Earlier(c) ==
   LET mine == {j \in 1..Len(charges) : charges[j].sub = target[c]}
   IN
   /\ pc[c] = "earlier"
-  /\ IF mine = {}                                    \* creation.ts:232-248, 347
+  /\ IF mine = {}                                    \* earlierCharge
      THEN /\ Go(c, "postCharge")
           /\ UNCHANGED pay
-     ELSE Hold(c, Max(mine), charges[Max(mine)].status, "recheck")  \* creation.ts:348-352
+     ELSE Hold(c, Max(mine), charges[Max(mine)].status, "recheck")  \* settleFirstPeriod
   /\ UNCHANGED <<subs, charges, keys, target, snap, seen>>
 
 (* POST /payments with the key plus ":first-period". A remembered key      *)
@@ -159,7 +159,7 @@ PostCharge(c) ==
   /\ IF ~fresh /\ keys.charge.for /= target[c]
      THEN /\ Answer(c, "error")
           /\ UNCHANGED <<charges, keys, pay>>
-     ELSE \E status \in outcomes :                   \* creation.ts:250-275
+     ELSE \E status \in outcomes :                   \* chargeFirstPeriod
           /\ charges' = IF fresh
                         THEN Append(charges, [sub |-> target[c], status |-> status, created |-> status])
                         ELSE charges
@@ -170,7 +170,7 @@ PostCharge(c) ==
                IF lost
                THEN /\ Answer(c, "error")
                     /\ UNCHANGED pay
-               ELSE Hold(c, j, status, "patchRefused")  \* creation.ts:351-353
+               ELSE Hold(c, j, status, "patchRefused")  \* settleFirstPeriod
   /\ UNCHANGED <<subs, target, snap, seen>>
 
 (* updateOwn PATCHes the whole metadata: the copy the call's GET read,     *)
@@ -180,7 +180,7 @@ PatchFirst(c) ==
   LET i == target[c]
   IN
   /\ pc[c] = "patchFirst"
-  /\ IF subs[i].status = "canceled"                  \* creation.ts:195-208, 354
+  /\ IF subs[i].status = "canceled"                  \* updateOwn
      THEN /\ Answer(c, "error")
           /\ UNCHANGED subs
      ELSE /\ subs' = [subs EXCEPT ![i] = [@ EXCEPT !.refused = snap[c].refused, !.first = TRUE]]
@@ -194,7 +194,7 @@ PatchRefused(c) ==
   LET i == target[c]
   IN
   /\ pc[c] = "patchRefused"
-  /\ IF subs[i].status = "canceled"                  \* creation.ts:295-303
+  /\ IF subs[i].status = "canceled"                  \* refuse
      THEN /\ Answer(c, "error")
           /\ UNCHANGED <<subs, seen>>
      ELSE /\ subs' = [subs EXCEPT ![i] = [@ EXCEPT !.refused = TRUE, !.first = snap[c].first]]
@@ -215,8 +215,8 @@ Recheck(c) ==
   IN
   /\ pc[c] = "recheck"
   /\ seen' = [seen EXCEPT ![c] = s.status]
-  /\ IF s.first THEN Answer(c, "ok")                 \* creation.ts:321-329
-     ELSE Go(c, "cancel")                            \* creation.ts:330-331
+  /\ IF s.first THEN Answer(c, "ok")                 \* settleFailedEarlierCharge
+     ELSE Go(c, "cancel")                            \* settleFailedEarlierCharge
   /\ UNCHANGED <<subs, charges, keys, target, snap, pay>>
 
 (* cancelRefused skips a subscription it last read as ended, else DELETEs *)
@@ -226,7 +226,7 @@ Cancel(c) ==
   LET i == target[c]
   IN
   /\ pc[c] = "cancel"
-  /\ IF seen[c] = "canceled"                         \* creation.ts:279-288
+  /\ IF seen[c] = "canceled"                         \* cancelRefused
      THEN /\ Answer(c, "refused")
           /\ UNCHANGED subs
      ELSE IF subs[i].status = "canceled"
