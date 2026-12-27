@@ -5,7 +5,7 @@ import type {
 } from "@antelopejs/interface-subscriptions";
 
 import { PaymentMethodId } from "../../mollie/ids";
-import type { SubscriptionRecord } from "./records";
+import type { CancelMark, SubscriptionRecord } from "./records";
 import { FromMollieAmount } from "../../mollie/amounts";
 import { ReadCallerMetadata } from "../../mollie/metadata";
 import type { MolliePaymentStatus } from "../../mollie/types";
@@ -91,9 +91,25 @@ function boundsAt(
   return steppedBounds(record, instant);
 }
 
+/**
+ * The cancellation that ended the subscription. The mark is written before
+ * Mollie is asked to cancel, so it stays when that request fails: a
+ * `period_end` mark Mollie did not follow before that period ended explains no
+ * later end.
+ */
+function cancelOf(record: SubscriptionRecord): CancelMark | undefined {
+  const { cancel } = record.own;
+  const { canceledAt } = record.mollie;
+  const isLeftOver =
+    cancel?.endsAt !== undefined &&
+    canceledAt &&
+    Date.parse(canceledAt) >= cancel.endsAt;
+  return isLeftOver ? undefined : cancel;
+}
+
 function endingOf(record: SubscriptionRecord, now: number): Ending {
   const isMollieEnded = ENDED_AT_MOLLIE.has(record.mollie.status);
-  const cancel = record.own.cancel;
+  const cancel = cancelOf(record);
   const endsAt = cancel?.timing === "period_end" ? cancel.endsAt : undefined;
   const isEndingLater =
     isMollieEnded && !record.earlyEnd && endsAt !== undefined && now < endsAt;
@@ -131,7 +147,7 @@ function statusOf(
 }
 
 function endReasonOf(record: SubscriptionRecord): SubscriptionEndReason {
-  const wasRequested = record.own.cancel !== undefined || record.earlyEnd;
+  const wasRequested = cancelOf(record) !== undefined || record.earlyEnd;
   return !wasRequested && isUnpaid(record) ? "payment_failed" : "requested";
 }
 
