@@ -125,7 +125,6 @@ export async function CreateCheckoutSession(
     throw new PaymentError("savePaymentMethod requires a customer");
   }
   const account = GetAccount(provider);
-  const body = sessionBody(request);
   return TranslatingNamed({ customer: request.customer }, async () =>
     toSession(
       await account.client.request(
@@ -133,7 +132,7 @@ export async function CreateCheckoutSession(
           method: "POST",
           path: "/payments",
           body: {
-            ...body,
+            ...sessionBody(request),
             ...DefinedFields({ webhookUrl: account.webhookUrl }),
           },
           idempotencyKey,

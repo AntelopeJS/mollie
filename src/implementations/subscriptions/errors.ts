@@ -1,10 +1,12 @@
 import { IsInterfaceError } from "../shared/interface-error";
 import { PaymentError } from "@antelopejs/interface-payment";
 import {
+  InvalidSubscriptionRequestError,
   SubscriptionError,
   SubscriptionNotFoundError,
 } from "@antelopejs/interface-subscriptions";
 
+import { InvalidAmountError } from "../../mollie/amounts";
 import { MollieApiError } from "../../mollie/errors";
 import { type Account, GetAccount } from "../../accounts";
 
@@ -35,6 +37,9 @@ export async function TranslatingSubscription<T>(
   try {
     return await call();
   } catch (error) {
+    if (error instanceof InvalidAmountError) {
+      throw new InvalidSubscriptionRequestError(error.message);
+    }
     if (!(error instanceof MollieApiError)) throw error;
     throw TranslateSubscriptionError(error, id);
   }

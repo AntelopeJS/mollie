@@ -36,6 +36,7 @@ const DECIMALS_BY_CURRENCY = {
 const DEFAULT_DECIMALS = 2;
 const DECIMAL_SEPARATOR = ".";
 const DIGITS = /^\d+$/;
+const CURRENCY_CODE = /^[A-Z]{3}$/;
 const BASE = 10;
 
 function decimalsOf(currency: string): number {
@@ -51,13 +52,22 @@ function decimalsOf(currency: string): number {
   );
 }
 
+/** A caller's amount that Mollie cannot be sent. */
+export class InvalidAmountError extends RangeError {}
+
+/** Throws {@link InvalidAmountError} for an amount with no form at Mollie. */
 export function ToMollieAmount(amount: Amount): MollieAmount {
   if (!Number.isSafeInteger(amount.value) || amount.value < 0) {
-    throw new RangeError(
+    throw new InvalidAmountError(
       `Amount ${amount.value} is not a non-negative whole number of minor units`,
     );
   }
   const currency = amount.currency.toUpperCase();
+  if (!CURRENCY_CODE.test(currency)) {
+    throw new InvalidAmountError(
+      `"${amount.currency}" is not an ISO 4217 currency code`,
+    );
+  }
   const decimals = decimalsOf(currency);
   const digits = String(amount.value).padStart(decimals + 1, "0");
   const whole = digits.slice(0, digits.length - decimals);
