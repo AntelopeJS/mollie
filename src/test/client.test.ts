@@ -169,4 +169,29 @@ describe("[mollie] client, between it and Mollie", () => {
       }
     });
   });
+
+  for (const base of ["/proxy", ""]) {
+    it(`reads the second page under an apiUrl with a path when its link starts with "${base}/v2"`, async () => {
+      const paths: (string | undefined)[] = [];
+      const twoPages: RequestListener = (message, response) => {
+        paths.push(message.url);
+        const href = `https://api.mollie.com${base}/v2/mandates?from=2`;
+        const isFirst = paths.length === 1;
+        response.end(
+          JSON.stringify(isFirst ? { _links: { next: { href } } } : {}),
+        );
+      };
+      await serving(twoPages, async (origin) => {
+        const client = new MollieClient({
+          apiKey: "test_client",
+          apiUrl: `${origin}/proxy`,
+        });
+        await client.list("/mandates", "mandates", IsMollieMandate);
+      });
+      assert.deepEqual(paths, [
+        "/proxy/v2/mandates",
+        "/proxy/v2/mandates?from=2",
+      ]);
+    });
+  }
 });

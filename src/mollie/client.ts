@@ -114,7 +114,7 @@ export class MollieClient {
       if (embedded && Object.hasOwn(embedded, resource)) {
         items.push(...embedded[resource]);
       }
-      next = relativeLink(page._links?.next?.href);
+      next = this.relativeLink(page._links?.next?.href);
     }
     return items;
   }
@@ -142,6 +142,17 @@ export class MollieClient {
     } catch (error) {
       throw MollieApiError.unreachable(error);
     }
+  }
+
+  /** The link's path below `apiUrl`, whose own path `url` adds back. */
+  private relativeLink(href: string | undefined): string | undefined {
+    if (!href) {
+      return undefined;
+    }
+    const { pathname, search } = new URL(href);
+    const base = new URL(this.apiUrl).pathname;
+    const isUnderBase = pathname.startsWith(`${base}${API_VERSION_PATH}/`);
+    return `${isUnderBase ? pathname.slice(base.length) : pathname}${search}`;
   }
 
   private url(request: MollieRequest): string {
@@ -206,12 +217,4 @@ function errorOf(status: number, text: string): MollieApiError {
       field: textField(body, "field"),
     }),
   );
-}
-
-function relativeLink(href: string | undefined): string | undefined {
-  if (!href) {
-    return undefined;
-  }
-  const url = new URL(href);
-  return `${url.pathname}${url.search}`;
 }
