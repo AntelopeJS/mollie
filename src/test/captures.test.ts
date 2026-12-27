@@ -2,6 +2,7 @@ import { IsInterfaceError } from "../implementations/shared/interface-error";
 import assert from "node:assert/strict";
 import {
   CapturePayment,
+  GetCheckoutSession,
   GetPayment,
   InvalidPaymentStateError,
   PaymentError,
@@ -59,6 +60,14 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
     assert.deepEqual(Captured(await GetPayment(id)), ["pending", 1000]);
     StandIn().settleCaptures(CurrentHarness().target.apiKey);
     assert.deepEqual(Captured(await SettledPayment(id)), ["succeeded", 1000]);
+  });
+
+  it("reads a checkout session with a capture in flight as pending, as GetPayment does", async () => {
+    StandIn().captureDelayMs = undefined;
+    const id = await AuthorizedHold();
+    assert.equal((await GetCheckoutSession(id)).status, "authorized");
+    await CapturePayment(id, Key(), TEN);
+    assert.equal((await GetCheckoutSession(id)).status, "pending");
   });
 
   it("refuses a second capture while the first is pending, without sending it to Mollie", async () => {

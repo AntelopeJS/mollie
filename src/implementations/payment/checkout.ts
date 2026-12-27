@@ -6,14 +6,14 @@ import {
   type PaymentLocale,
 } from "@antelopejs/interface-payment";
 
-import { TranslatingNamed } from "./errors";
-import { ReadPayment } from "./payments";
+import { Translating, TranslatingNamed } from "./errors";
+import { CaptureInFlight, ReadPayment } from "./payments";
 import { GetAccount } from "../../accounts";
 import { DefinedFields, Lookup } from "../../mollie/fields";
 import { ToMollieAmount } from "../../mollie/amounts";
 import { WriteMetadata } from "../../mollie/metadata";
 import { MANUAL_CAPTURE_METHODS } from "./instruments";
-import type { MolliePayment } from "../../mollie/types";
+import type { MollieCapture, MolliePayment } from "../../mollie/types";
 import { CheckoutUrl, ToEpochMillis, ToPaymentStatus } from "./mapping";
 
 const SESSION_ENTITY = "checkout session";
@@ -83,12 +83,15 @@ function toMollieLocale(locale?: PaymentLocale): string | undefined {
   return Lookup(MOLLIE_LOCALE_BY_LANGUAGE, locale.split("-")[0]);
 }
 
-function toSession(payment: MolliePayment): CheckoutSession {
+function toSession(
+  payment: MolliePayment,
+  capture?: MollieCapture,
+): CheckoutSession {
   const redirectUrl = CheckoutUrl(payment);
   return {
     id: payment.id,
     redirectUrl: redirectUrl ?? "",
-    status: ToPaymentStatus(payment),
+    status: ToPaymentStatus(payment, capture),
     payment: payment.id,
     ...DefinedFields({
       expiresAt: payment.expiresAt
@@ -147,5 +150,9 @@ export async function GetCheckoutSession(
   id: string,
   provider?: string,
 ): Promise<CheckoutSession> {
-  return toSession(await ReadPayment(GetAccount(provider), id, SESSION_ENTITY));
+  const account = GetAccount(provider);
+  const payment = await ReadPayment(account, id, SESSION_ENTITY);
+  return Translating(id, SESSION_ENTITY, async () =>
+    toSession(payment, await CaptureInFlight(account, payment)),
+  );
 }
