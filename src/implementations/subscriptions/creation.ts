@@ -90,11 +90,8 @@ function scheduleOf(request: SubscriptionRequest, period: Period): Schedule {
   };
 }
 
-export async function ChargeableMandate(
-  account: Account,
-  customer: string,
-  paymentMethod: string,
-): Promise<string> {
+/** The mandate the payment method names, once it is known to belong to the customer. */
+function mandateOf(customer: string, paymentMethod: string): string {
   const parsed = ParsePaymentMethodId(paymentMethod);
   if (!parsed) throw invalid(`No such payment method: ${paymentMethod}`);
   if (parsed.parent !== customer) {
@@ -102,12 +99,21 @@ export async function ChargeableMandate(
       `Payment method ${paymentMethod} is not saved against ${customer}`,
     );
   }
+  return parsed.child;
+}
+
+export async function ChargeableMandate(
+  account: Account,
+  customer: string,
+  paymentMethod: string,
+): Promise<string> {
+  const mandateId = mandateOf(customer, paymentMethod);
   const mandate = await TranslatingSubscription(paymentMethod, async () => {
     try {
       return await account.client.request(
         {
           method: "GET",
-          path: `/customers/${customer}/mandates/${parsed.child}`,
+          path: `/customers/${customer}/mandates/${mandateId}`,
         },
         IsMollieMandate,
       );
@@ -129,14 +135,19 @@ async function existingFor(
   account: Account,
   creation: Creation,
 ): Promise<MollieSubscription | undefined> {
-  const listed = await account.client.list(
-    `/customers/${creation.request.customer}/subscriptions${SUBSCRIPTION_PAGE}`,
-    "subscriptions",
-    IsMollieSubscription,
-  );
-  return listed.find(
-    (subscription) => CreateKeyOf(subscription) === creation.idempotencyKey,
-  );
+  try {
+    const listed = await account.client.list(
+      `/customers/${creation.request.customer}/subscriptions${SUBSCRIPTION_PAGE}`,
+      "subscriptions",
+      IsMollieSubscription,
+    );
+    return listed.find(
+      (subscription) => CreateKeyOf(subscription) === creation.idempotencyKey,
+    );
+  } catch (error) {
+    if (error instanceof MollieApiError && error.isNotFound) return undefined;
+    throw error;
+  }
 }
 
 type Requested = Pick<Creation, "request" | "idempotencyKey" | "period">;
@@ -206,18 +217,26 @@ async function readSubscription(
   );
 }
 
+/**
+ * Finds the subscription an earlier call created under this key, or creates
+ * it. What can stop holding after a creation, a date in the future and a
+ * chargeable mandate, is checked only before creating.
+ */
 async function createAtMollie(
   account: Account,
   creation: Creation,
 ): Promise<MollieSubscription> {
   const existing = await existingFor(account, creation);
   if (existing) return existing;
+  const { request } = creation;
+  ValidateSubscriptionRequest(request, Date.now());
+  await ChargeableMandate(account, request.customer, request.paymentMethod);
   assertRoomToCancel(creation);
-  const schedule = scheduleOf(creation.request, creation.period);
+  const schedule = scheduleOf(request, creation.period);
   return account.client.request(
     {
       method: "POST",
-      path: `/customers/${creation.request.customer}/subscriptions`,
+      path: `/customers/${request.customer}/subscriptions`,
       body: subscriptionBody(account, creation, schedule),
       idempotencyKey: creation.idempotencyKey,
     },
@@ -308,12 +327,16 @@ async function chargeFirstPeriod(
   );
 }
 
+function hasEnded(mollie: MollieSubscription): boolean {
+  return mollie.status === "canceled" || mollie.status === "completed";
+}
+
 /** Cancels a refused subscription at Mollie, unless Mollie already ended it. */
 async function cancelRefused(
   account: Account,
   mollie: MollieSubscription,
 ): Promise<void> {
-  if (mollie.status === "canceled" || mollie.status === "completed") return;
+  if (hasEnded(mollie)) return;
   await account.client.execute({
     method: "DELETE",
     path: SubscriptionPath(mollie.customerId, mollie.id),
@@ -364,6 +387,11 @@ async function settleFailedEarlierCharge(
   throw refusal(payment);
 }
 
+/**
+ * Settles the first period. A subscription that ended before a call recorded
+ * its first charge is not charged, and Mollie takes no record on it: it reads
+ * with the charge an earlier call made, if any.
+ */
 async function settleFirstPeriod(
   account: Account,
   id: string,
@@ -380,6 +408,12 @@ async function settleFirstPeriod(
     const earlier = await earlierCharge(account, id, mollie);
     if (earlier?.status === "failed") {
       return settleFailedEarlierCharge(account, id, mollie, earlier);
+    }
+    if (hasEnded(mollie)) {
+      return CompleteRecord(account, id, mollie, {
+        ...own,
+        ...DefinedFields({ firstPayment: earlier?.id }),
+      });
     }
     const payment =
       earlier ?? (await chargeFirstPeriod(account, id, mollie, creation));
@@ -407,18 +441,14 @@ export async function CreateSubscription(
   idempotencyKey: string,
   provider?: string,
 ): Promise<Subscription> {
-  ValidateSubscriptionRequest(request, Date.now());
+  ValidateSubscriptionRequest(request);
   const period: Period = {
     interval: request.interval,
     count: request.intervalCount ?? 1,
   };
   ToMollieInterval(period);
   const account = SubscriptionAccount(provider);
-  const mandateId = await ChargeableMandate(
-    account,
-    request.customer,
-    request.paymentMethod,
-  );
+  const mandateId = mandateOf(request.customer, request.paymentMethod);
   const creation: Creation = { request, idempotencyKey, mandateId, period };
   const subscription = await TranslatingSubscription(request.customer, () =>
     create(account, creation),

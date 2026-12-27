@@ -6,6 +6,7 @@ import {
   PaymentNotFoundError,
 } from "@antelopejs/interface-payment";
 
+import { InvalidAmountError } from "../../mollie/amounts";
 import { MollieApiError } from "../../mollie/errors";
 
 export type Entity = CustomerEntity | PaymentEntity;
@@ -45,6 +46,9 @@ export async function Translating<T>(
   try {
     return await call();
   } catch (error) {
+    if (error instanceof InvalidAmountError) {
+      throw new PaymentError(error.message);
+    }
     if (!(error instanceof MollieApiError)) throw error;
     throw TranslateError(error, id, entity);
   }
@@ -84,6 +88,9 @@ export async function TranslatingNamed<T>(
   try {
     return await call();
   } catch (error) {
+    if (error instanceof InvalidAmountError) {
+      throw new PaymentError(error.message);
+    }
     if (!(error instanceof MollieApiError)) throw error;
     throw TranslateNamedError(error, named);
   }

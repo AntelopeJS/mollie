@@ -11,7 +11,13 @@ import {
 
 import { CurrentHarness } from "./support/harness";
 import { NewPayer, type Payer } from "./support/payers";
-import { ParsePaymentMethodId, SubscriptionId } from "../mollie/ids";
+import { CancelSubscriptionRecord } from "./stand-in/customers-api";
+import { RenewSubscription } from "./stand-in/subscriptions-api";
+import {
+  ParsePaymentMethodId,
+  ParseSubscriptionId,
+  SubscriptionId,
+} from "../mollie/ids";
 import {
   Eventually,
   Key,
@@ -19,11 +25,15 @@ import {
   Reference,
   Rejected,
   RequireStandIn,
+  StandIn,
   TEST_TIMEOUT,
   QuietStandIn,
+  Within,
 } from "./support/helpers";
 import "./support/relay";
 
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 const PERIOD = { value: 1900, currency: "EUR" };
 const SUBSCRIPTION_PATH = /^\/v2\/customers\/[^/]+\/subscriptions\/[^/]+$/;
 
@@ -240,6 +250,48 @@ describe("[mollie] a refusal that stops before its cancel", function () {
     assert.equal(replay.payment.status, "failed");
     assert.deepEqual(atMollie(payer.customer, "active"), []);
     assert.equal(atMollie(payer.customer, "canceled").length, 1);
+  });
+});
+
+describe("[mollie] a period_end cancellation that failed before Mollie applied it", function () {
+  this.timeout(TEST_TIMEOUT);
+
+  before(function () {
+    RequireStandIn(this);
+  });
+
+  it("neither dates nor explains an end that comes after that period", async () => {
+    const payer = await NewPayer();
+    const subscription = await CreateSubscription(request(payer), Key());
+    (await QuietStandIn()).faults.push({
+      method: "DELETE",
+      path: SUBSCRIPTION_PATH,
+      status: 503,
+    });
+    await assert.rejects(
+      CancelSubscription(subscription.id, Key(), "period_end"),
+    );
+
+    const { child } = ParseSubscriptionId(subscription.id) ?? { child: "" };
+    const mollie = PrimaryAccount().subscriptions.get(child);
+    assert.ok(mollie);
+    const failed = RenewSubscription(
+      PrimaryAccount(),
+      StandIn().paymentHooks,
+      mollie,
+    );
+    failed.status = "failed";
+    const endedAt = subscription.currentPeriodEnd + 40 * DAY_MS;
+    CancelSubscriptionRecord(mollie);
+    mollie.canceledAt = new Date(endedAt).toISOString();
+
+    const read = await Within(endedAt - Date.now() + HOUR_MS, () =>
+      GetSubscription(subscription.id),
+    );
+    assert.deepEqual(
+      [read.status, read.endedAt, read.endReason],
+      ["canceled", endedAt, "payment_failed"],
+    );
   });
 });
 

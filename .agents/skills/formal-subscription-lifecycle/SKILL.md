@@ -87,7 +87,7 @@ Assert only what a user observes: what the interface returns and what the stand-
 
 | Model action | Code |
 | --- | --- |
-| `List` | `CreateSubscription` validates and reads the mandate (`ChargeableMandate`), then `createAtMollie` calls `existingFor` |
+| `List` | `CreateSubscription` validates, then `createAtMollie` calls `existingFor` and, when it finds none, checks the dates and reads the mandate (`ChargeableMandate`) |
 | `PostSub` | `createAtMollie` POSTs `subscriptionBody` under the key; the client sends `Idempotency-Key` on POST only (`IDEMPOTENT_METHODS` in client.ts) |
 | `Get` | `create` reads the subscription back (`readSubscription`); `settleFirstPeriod` branches on `refused` and `firstPayment`; `ReadOwnSubscription` (records.ts) |
 | `Earlier` | `settleFirstPeriod` calls `earlierCharge` |
@@ -100,7 +100,7 @@ Assert only what a user observes: what the interface returns and what the stand-
 | `Fail` | a request that throws before Mollie applied it (`send` in client.ts), a read that fails, or a stopped process |
 | `Expire`, `LateFailure` | Mollie forgets a key after an hour (`src/test/stand-in/SOURCES.md`, Idempotency); Mollie settles the first charge after the call returned |
 | `Listed` | `ShownSubscription` (records.ts), from `ListSubscriptions` (changes.ts) and `LoadRecord` (records.ts), which `GetSubscription` and `CancelSubscription` call |
-| `Load` | `LoadRecord` with `earlyEndOf` (records.ts), `ToSubscription`'s ending (`endingOf` in mapping.ts), `cancel`, `replayOrRefuse` and `isSameRequest` (changes.ts) |
+| `Load` | `LoadRecord` with `earlyEndOf` (records.ts), `ToSubscription`'s ending (`endingOf` and `cancelOf` in mapping.ts), `cancel`, `replayOrRefuse` and `isSameRequest` (changes.ts) |
 | `PatchMark`, `Delete` | `cancelAtMollie` (changes.ts); its room check rejects before the PATCH and sends nothing, a call that ends with no state change, which `Fail` covers |
 | `ReadCustomer`, `PatchCustomer` | `endEarly` (changes.ts), `RecordEarlyEnd` with `oneAtATime` (records.ts) |
 | no action | `UpdateSubscriptionPaymentMethod` (changes.ts), the webhook path (`DispatchChargeEvents` in events.ts, `SubscriptionOfPayment`) |
@@ -118,7 +118,9 @@ The models leave out:
 - a replay whose body differs from the first request's, such as a `startDate` across an Amsterdam midnight, which Mollie answers 400 while it remembers the key; Mollie's 409 to a replay racing its original; a request Mollie applies after the client timed out.
 - retries of a cancellation under the same key: two attempts each grow the cancellation spec past 4.5 million states.
 - a cancellation racing a creation's metadata PATCH on the same subscription, which PATCHes a whole metadata object from an earlier read, as in F2, and is not checked.
+- a replay of a failed creation whose subscription a caller cancelled, or Mollie ended, before its first charge: `settleFirstPeriod` returns it without charging or writing. `src/test/subscription-replays.test.ts` covers it. A cancellation between the replay's read and its charge is not covered, and that charge still goes out.
 - a second instance of the module, or other code holding the API key, writing the customer's metadata while `RecordEarlyEnd` runs. `oneAtATime` orders the calls of one process only, and Mollie has no conditional update, so such a write can still erase an early end.
+- time past the current period, so also the `period_end` mark a failed cancellation leaves, which `cancelOf` ignores for an end after that period (`src/test/subscription-failures.test.ts`).
 - subscriptions made outside the module, events, webhooks and Mollie's own cancellations.
 
 ## Confirm the check can fail

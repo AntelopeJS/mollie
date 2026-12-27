@@ -181,10 +181,7 @@ export async function GetPayment(
   const payment = await ReadPayment(account, id);
   await AwaitSavedMethod(account, payment);
   return Translating(id, PAYMENT_ENTITY, async () => {
-    const capture =
-      payment.status === "authorized"
-        ? liveCapture(await readCaptures(account, id))
-        : undefined;
+    const capture = await CaptureInFlight(account, payment);
     const [charged, refunds] = await InTurnOrder(
       SubscriptionOfPayment(account, payment),
       RefundsOf(account, payment),
@@ -252,6 +249,15 @@ function readCaptures(
  */
 function liveCapture(captures: MollieCapture[]): MollieCapture | undefined {
   return captures.find((capture) => capture.status !== "failed");
+}
+
+/** The capture Mollie has accepted and not applied to the payment yet, if any. */
+export async function CaptureInFlight(
+  account: Account,
+  payment: MolliePayment,
+): Promise<MollieCapture | undefined> {
+  if (payment.status !== "authorized") return undefined;
+  return liveCapture(await readCaptures(account, payment.id));
 }
 
 async function readHold(account: Account, id: string): Promise<Hold> {
