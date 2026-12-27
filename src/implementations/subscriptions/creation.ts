@@ -327,12 +327,16 @@ async function chargeFirstPeriod(
   );
 }
 
+function hasEnded(mollie: MollieSubscription): boolean {
+  return mollie.status === "canceled" || mollie.status === "completed";
+}
+
 /** Cancels a refused subscription at Mollie, unless Mollie already ended it. */
 async function cancelRefused(
   account: Account,
   mollie: MollieSubscription,
 ): Promise<void> {
-  if (mollie.status === "canceled" || mollie.status === "completed") return;
+  if (hasEnded(mollie)) return;
   await account.client.execute({
     method: "DELETE",
     path: SubscriptionPath(mollie.customerId, mollie.id),
@@ -383,6 +387,11 @@ async function settleFailedEarlierCharge(
   throw refusal(payment);
 }
 
+/**
+ * Settles the first period. A subscription that ended before a call recorded
+ * its first charge is not charged, and Mollie takes no record on it: it reads
+ * with the charge an earlier call made, if any.
+ */
 async function settleFirstPeriod(
   account: Account,
   id: string,
@@ -399,6 +408,12 @@ async function settleFirstPeriod(
     const earlier = await earlierCharge(account, id, mollie);
     if (earlier?.status === "failed") {
       return settleFailedEarlierCharge(account, id, mollie, earlier);
+    }
+    if (hasEnded(mollie)) {
+      return CompleteRecord(account, id, mollie, {
+        ...own,
+        ...DefinedFields({ firstPayment: earlier?.id }),
+      });
     }
     const payment =
       earlier ?? (await chargeFirstPeriod(account, id, mollie, creation));

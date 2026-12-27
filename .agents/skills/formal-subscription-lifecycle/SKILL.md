@@ -118,6 +118,7 @@ The models leave out:
 - a replay whose body differs from the first request's, such as a `startDate` across an Amsterdam midnight, which Mollie answers 400 while it remembers the key; Mollie's 409 to a replay racing its original; a request Mollie applies after the client timed out.
 - retries of a cancellation under the same key: two attempts each grow the cancellation spec past 4.5 million states.
 - a cancellation racing a creation's metadata PATCH on the same subscription, which PATCHes a whole metadata object from an earlier read, as in F2, and is not checked.
+- a replay of a failed creation whose subscription a caller cancelled, or Mollie ended, before its first charge: `settleFirstPeriod` returns it without charging or writing. `src/test/subscription-replays.test.ts` covers it. A cancellation between the replay's read and its charge is not covered, and that charge still goes out.
 - a second instance of the module, or other code holding the API key, writing the customer's metadata while `RecordEarlyEnd` runs. `oneAtATime` orders the calls of one process only, and Mollie has no conditional update, so such a write can still erase an early end.
 - subscriptions made outside the module, events, webhooks and Mollie's own cancellations.
 
