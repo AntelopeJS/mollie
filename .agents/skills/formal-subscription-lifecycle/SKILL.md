@@ -87,7 +87,7 @@ Assert only what a user observes: what the interface returns and what the stand-
 
 | Model action | Code |
 | --- | --- |
-| `List` | `CreateSubscription` validates and reads the mandate (`ChargeableMandate`), then `createAtMollie` calls `existingFor` |
+| `List` | `CreateSubscription` validates, then `createAtMollie` calls `existingFor` and, when it finds none, checks the dates and reads the mandate (`ChargeableMandate`) |
 | `PostSub` | `createAtMollie` POSTs `subscriptionBody` under the key; the client sends `Idempotency-Key` on POST only (`IDEMPOTENT_METHODS` in client.ts) |
 | `Get` | `create` reads the subscription back (`readSubscription`); `settleFirstPeriod` branches on `refused` and `firstPayment`; `ReadOwnSubscription` (records.ts) |
 | `Earlier` | `settleFirstPeriod` calls `earlierCharge` |

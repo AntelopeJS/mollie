@@ -84,9 +84,9 @@ Hold(c, j, status, failedStep) ==
   /\ Go(c, IF status = "failed" THEN failedStep ELSE "patchFirst")
 
 (* existingFor lists the customer's subscriptions, newest first, and takes *)
-(* the first whose metadata carries the key. ValidateSubscriptionRequest   *)
-(* and the mandate read before it change nothing, so a failure there is a  *)
-(* call that never started (CreateSubscription).                           *)
+(* the first whose metadata carries the key. When there is none, the date  *)
+(* checks and the mandate read that follow change nothing, so a failure    *)
+(* there is a call that never started (createAtMollie).                    *)
 List(c) ==
   /\ pc[c] = "idle"
   /\ IF subs = <<>>                                  \* existingFor, createAtMollie
