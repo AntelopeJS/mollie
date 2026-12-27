@@ -35,8 +35,8 @@ const ANSWERS = new Map([
 
 /** @param {Sub} sub */
 function describe(sub) {
-  const billing = sub.status === "active" ? "a billing subscription" : "a canceled subscription";
-  return sub.refused ? `${billing} the module hides` : billing;
+  if (sub.status === "active") return sub.refused ? "a billing subscription marked refused" : "a billing subscription";
+  return sub.refused ? "a canceled subscription the module hides" : "a canceled subscription";
 }
 
 /** @param {State} v */

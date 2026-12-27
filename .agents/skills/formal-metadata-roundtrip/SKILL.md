@@ -17,7 +17,7 @@ From the repository root, with `MOLLIE_API_KEY` unset, run:
 pnpm run build && pnpm exec ajs module test . -f dist/test/metadata.properties.test.js -f dist/test/metadata-corpus.test.js
 ```
 
-`pnpm test` runs it with the other suites. It takes about 5 s. The test uses fast-check 4.3.0, pinned as a devDependency. Each property in `metadata.properties.test.ts` requests 300 runs, and `keyedRoundTrip` and `foreignInterfaceView` 100. The default seed is `20261111`. Set `FC_SEED` to the integer a failure prints to replay another run, with the generators and the fast-check version unchanged. A failure prints the counterexample.
+`pnpm test` runs it with the other suites. It takes about 5 s. The test uses the fast-check version `package.json` pins. Each property in `metadata.properties.test.ts` requests 300 runs, and `keyedRoundTrip` and `foreignInterfaceView` 100. The default seed is `20261111`. Set `FC_SEED` to the integer a failure prints to replay another run, with the generators and the fast-check version unchanged. A failure prints the counterexample.
 
 The corpus tests seed the stand-in's records directly, so they skip against Mollie's test mode. The properties run against either target.
 

@@ -17,7 +17,7 @@ From the repository root, run:
 pnpm run build && pnpm exec ajs module test . -f dist/test/calendar.properties.test.js
 ```
 
-`pnpm test` runs it with the other suites. The test uses fast-check 4.3.0, pinned as a devDependency. Each property requests 300 runs. The default seed is `20261112`. Set `FC_SEED` to the integer a failure prints to replay another run. Keep the generators and the fast-check version unchanged when replaying a seed. A failure prints the shrink path and the shrunk counterexample.
+`pnpm test` runs it with the other suites. The test uses the fast-check version `package.json` pins. Each property requests 300 runs. The default seed is `20261112`. Set `FC_SEED` to the integer a failure prints to replay another run. Keep the generators and the fast-check version unchanged when replaying a seed. A failure prints the shrink path and the shrunk counterexample.
 
 The output names each property on its own line. `holds <name>` is a property that passes. A numbered `holds` line is a break. No finding is recorded.
 
