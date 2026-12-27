@@ -24,13 +24,13 @@ No other module is needed. To use `@antelopejs/payment-subscriptions` for subscr
 
 ## Config
 
-| Field             | Required | Meaning                                                                                                                                                     |
-| ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`          | Yes      | `test_…` or `live_…`                                                                                                                                        |
-| `webhookUrl`      | No       | Public route calling `VerifyWebhook`; without it no event is ever raised                                                                                    |
-| `accounts`        | No       | `{ name: { apiKey, webhookUrl } }`, chosen by the `provider` argument                                                                                       |
-| `apiUrl`          | No       | Defaults to `https://api.mollie.com`                                                                                                                        |
-| `settleTimeoutMs` | No       | How long `CapturePayment` waits for Mollie to apply a capture; default 10000, `0` does not wait; a finite number, 0 or more, or the module refuses to start |
+| Field             | Required | Meaning                                                                                                                                                                 |
+| ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`          | Yes      | `test_…` or `live_…`                                                                                                                                                    |
+| `webhookUrl`      | No       | Public route calling `VerifyWebhook`; without it no event is ever raised                                                                                                |
+| `accounts`        | No       | `{ name: { apiKey, webhookUrl } }`, chosen by the `provider` argument                                                                                                   |
+| `apiUrl`          | No       | Defaults to `https://api.mollie.com`                                                                                                                                    |
+| `settleTimeoutMs` | No       | How long `CapturePayment` waits for Mollie to apply a capture; default 10000, `0` does not wait; a whole number from 0 to 2,147,483,647, or the module refuses to start |
 
 ## The webhook route
 
