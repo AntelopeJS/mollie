@@ -241,11 +241,17 @@ describe("[mollie] subscription reads per webhook", function () {
   it("reads no subscription for an open renewal, whose webhook raises nothing", async () => {
     const payer = await NewPayer();
     const subscription = await CreateSubscription(monthly(payer), Key());
-    const renewal = renew(subscription);
-    const [event, reads] = await subscriptionReadsDuring(subscription, () =>
-      VerifyWebhook({ body: WebhookBody(renewal.id), headers: FORM }),
-    );
-    assert.equal(event, undefined);
-    assert.equal(reads, 0);
+    const { payer: testPayer } = CurrentHarness();
+    await testPayer.stop();
+    try {
+      const renewal = renew(subscription);
+      const [event, reads] = await subscriptionReadsDuring(subscription, () =>
+        VerifyWebhook({ body: WebhookBody(renewal.id), headers: FORM }),
+      );
+      assert.equal(event, undefined);
+      assert.equal(reads, 0);
+    } finally {
+      testPayer.start();
+    }
   });
 });
