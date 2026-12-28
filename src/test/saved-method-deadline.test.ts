@@ -2,34 +2,52 @@ import assert from "node:assert/strict";
 import { mock } from "node:test";
 
 import type { Account } from "../accounts";
-import { AwaitSavedMethod } from "../implementations/payment/saved-method";
+import {
+  AwaitSavedMethod,
+  MANDATE_POLL_MS,
+} from "../implementations/payment/saved-method";
 import { MollieClient, type MollieRequest } from "../mollie/client";
 import type { Guard } from "../mollie/guards";
-import type { MolliePayment } from "../mollie/types";
+import type { MollieMandate, MolliePayment } from "../mollie/types";
+import { CurrentHarness } from "./support/harness";
 
 const START_MS = Date.UTC(2026, 0, 1);
 const WAIT_MS = 5_000;
 const LEFT_MS = 300;
+const SHARED_LEFT_MS = 1_000;
+const CLOCK_SKEW_MS = 60_000;
+const CALLERS = 50;
 const READ_MS = 20;
 const realSetTimeout = setTimeout;
 
+const PENDING_MANDATE: MollieMandate = {
+  resource: "mandate",
+  id: "mdt_unit",
+  status: "pending",
+  method: "creditcard",
+  createdAt: new Date(START_MS).toISOString(),
+};
+
 /**
- * A client whose mandate reads all fail with a 503 after {@link READ_MS} real
- * milliseconds, unless their signal aborts first.
+ * A client whose mandate reads all find the mandate pending, or all fail with
+ * a 503 after {@link READ_MS} real milliseconds unless their signal aborts
+ * first.
  */
-class FailingMandateClient extends MollieClient {
+class MandateClient extends MollieClient {
   reads = 0;
   inFlight = 0;
 
-  constructor() {
+  constructor(private readonly answer: "pending" | "failing") {
     super({ apiKey: "test_unit" });
   }
 
   override async request<T>(
     request: MollieRequest,
-    _isAnswer: Guard<T>,
+    isAnswer: Guard<T>,
   ): Promise<T> {
     this.reads += 1;
+    if (this.answer === "pending" && isAnswer(PENDING_MANDATE))
+      return PENDING_MANDATE;
     this.inFlight += 1;
     try {
       await new Promise<void>((resolve) => {
@@ -70,7 +88,7 @@ function paidCard(id: string, budgetLeftMs: number): MolliePayment {
  */
 async function runToEnd(
   wait: Promise<void>,
-  client: FailingMandateClient,
+  client: MandateClient,
   deadline: number | undefined,
 ): Promise<void> {
   let ended = false;
@@ -80,7 +98,7 @@ async function runToEnd(
   });
   while (!ended) {
     await new Promise((resolve) => setImmediate(resolve));
-    if (client.inFlight > 0) continue;
+    if (ended || client.inFlight > 0) continue;
     mock.timers.tick(1);
     if (skewAt !== undefined && Date.now() >= skewAt) {
       mock.timers.setTime(skewAt - 1);
@@ -90,7 +108,11 @@ async function runToEnd(
   await finished;
 }
 
-describe("[mollie] the mandate wait at its deadline", () => {
+describe("[mollie] the mandate wait on a mocked clock", () => {
+  before(() => CurrentHarness().payer.stop());
+
+  after(() => CurrentHarness().payer.start());
+
   beforeEach(() => {
     mock.timers.enable({ apis: ["setTimeout", "Date"], now: START_MS });
   });
@@ -100,7 +122,7 @@ describe("[mollie] the mandate wait at its deadline", () => {
   });
 
   it("does not read again after the pause that reaches the deadline, so a wait that ended on a failed read is not remembered", async () => {
-    const client = new FailingMandateClient();
+    const client = new MandateClient("failing");
     const account: Account = { client, settleTimeoutMs: 1 };
     const first = paidCard("tr_deadline", LEFT_MS);
     const deadline = START_MS + LEFT_MS;
@@ -115,5 +137,30 @@ describe("[mollie] the mandate wait at its deadline", () => {
       client.reads > readsAfterFirst,
       "the first wait was remembered although its last read that had time failed",
     );
+  });
+
+  it("waits the budget once for a payment whose paidAt is ahead of the host clock", async () => {
+    const client = new MandateClient("pending");
+    const account: Account = { client, settleTimeoutMs: 1 };
+    const ahead = paidCard("tr_ahead", WAIT_MS + CLOCK_SKEW_MS);
+    for (const wait of ["the first wait", "the next wait"]) {
+      await runToEnd(AwaitSavedMethod(account, ahead), client, undefined);
+      assert.equal(Date.now() - START_MS, WAIT_MS, wait);
+    }
+  });
+
+  it("reads the mandate once per poll however many callers wait on one payment", async () => {
+    const client = new MandateClient("pending");
+    const account: Account = { client, settleTimeoutMs: 1 };
+    const payment = paidCard("tr_shared", SHARED_LEFT_MS);
+    const waits = Array.from({ length: CALLERS }, () =>
+      AwaitSavedMethod(account, payment),
+    );
+    await runToEnd(
+      Promise.all(waits).then(() => undefined),
+      client,
+      undefined,
+    );
+    assert.equal(client.reads, SHARED_LEFT_MS / MANDATE_POLL_MS);
   });
 });
