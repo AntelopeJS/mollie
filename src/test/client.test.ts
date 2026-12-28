@@ -154,6 +154,25 @@ async function serving(
 }
 
 describe("[mollie] client, between it and Mollie", () => {
+  it("calls Mollie's own API when no apiUrl is configured", async () => {
+    const real = globalThis.fetch;
+    const called: string[] = [];
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      if (!url.endsWith(READ.path)) return real(input, init);
+      called.push(url);
+      return Response.json({});
+    };
+    try {
+      await new MollieClient({ apiKey: "test_client" }).execute(READ);
+    } finally {
+      globalThis.fetch = real;
+    }
+    assert.deepEqual(called, [
+      "https://api.mollie.com/v2/payments/tr_abcdefghij",
+    ]);
+  });
+
   it("reports a connection lost while the answer arrives as Mollie unreachable", async () => {
     const cutShort: RequestListener = (_message, response) => {
       response.writeHead(200, { "content-length": "100" });
