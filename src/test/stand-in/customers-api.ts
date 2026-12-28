@@ -2,6 +2,7 @@ import { Page } from "./payments-api";
 import type { Request } from "./payments-api";
 import {
   CustomerGone,
+  MandateGone,
   NO_CONTENT,
   NotFound,
   Ok,
@@ -134,7 +135,10 @@ export function ListMandates(request: Request): StandInResponse {
 }
 
 export function GetMandate(request: Request): StandInResponse {
-  return Ok(MandateOf(request.account, request.params[0], request.params[1]));
+  const [customerId, mandateId] = request.params;
+  const mandate = MandateOf(request.account, customerId, mandateId);
+  if (mandate.status === "invalid") throw MandateGone();
+  return Ok(mandate);
 }
 
 export function CreateMandate(request: Request): StandInResponse {
@@ -167,7 +171,7 @@ export function CreateMandate(request: Request): StandInResponse {
 export function RevokeMandate(request: Request): StandInResponse {
   const [customerId, mandateId] = request.params;
   const mandate = MandateOf(request.account, customerId, mandateId);
-  if (mandate.status === "invalid") throw NotFound("mandate", mandateId);
+  if (mandate.status === "invalid") throw MandateGone();
   mandate.status = "invalid";
   cancelConnected(
     request.account,

@@ -5,7 +5,9 @@ import {
 } from "@antelopejs/interface-payment";
 
 import type { Account } from "../../accounts";
-import { NotFound, TranslatingNamed } from "./errors";
+import { NotFound, Translating, TranslatingNamed } from "./errors";
+import { MollieApiError } from "../../mollie/errors";
+import type { MollieMandate } from "../../mollie/types";
 import { ParsePaymentMethodId } from "../../mollie/ids";
 
 const MOLLIE_METHODS = new Set([
@@ -142,6 +144,31 @@ export function AssertConsistent(
   }
 }
 
+/**
+ * Reads the mandate. Mollie answers 410 without a `field` both for a revoked
+ * mandate and for any mandate of a deleted customer, so a 410 reads the
+ * customer, and rejects for the customer when that one is gone.
+ */
+async function readMandate(
+  account: Account,
+  { customerId, mandateId }: MandateInstrument,
+): Promise<MollieMandate> {
+  const customerPath = `/customers/${customerId}`;
+  try {
+    return await account.client.request(
+      { method: "GET", path: `${customerPath}/mandates/${mandateId}` },
+      IsMollieMandate,
+    );
+  } catch (error) {
+    if (error instanceof MollieApiError && error.isGone) {
+      await Translating(customerId, "customer", () =>
+        account.client.execute({ method: "GET", path: customerPath }),
+      );
+    }
+    throw error;
+  }
+}
+
 async function mandateMethod(
   account: Account,
   instrument: MandateInstrument,
@@ -149,13 +176,7 @@ async function mandateMethod(
 ): Promise<string> {
   const named = { customer: instrument.customerId, paymentMethod };
   const mandate = await TranslatingNamed(named, () =>
-    account.client.request(
-      {
-        method: "GET",
-        path: `/customers/${instrument.customerId}/mandates/${instrument.mandateId}`,
-      },
-      IsMollieMandate,
-    ),
+    readMandate(account, instrument),
   );
   return mandate.method;
 }

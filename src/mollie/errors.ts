@@ -29,14 +29,19 @@ export class MollieApiError extends Error {
     });
   }
 
-  /** Mollie answers 404 for a record it never had and 410 for a deleted customer. */
+  /** Mollie answers 404 for a record it never had, and 410 for a deleted customer or a revoked mandate. */
   get isNotFound(): boolean {
-    return this.status === NOT_FOUND || this.status === GONE;
+    return this.status === NOT_FOUND || this.isGone;
   }
 
-  /** Mollie blames the request's customer: 410 for a deleted one, or an error on the `customerId` field. */
+  /** Mollie had the record and no longer does. Without a `field`, the answer does not say which record. */
+  get isGone(): boolean {
+    return this.status === GONE;
+  }
+
+  /** Mollie blames the request's customer, by an error on the `customerId` field. */
   get refersToCustomer(): boolean {
-    return this.status === GONE || this.field === "customerId";
+    return this.field === "customerId";
   }
 
   get providerCode(): string {

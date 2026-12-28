@@ -49,6 +49,10 @@ export function CustomerGone(field?: string): StandInError {
   return new StandInError(410, "The customer is no longer available", field);
 }
 
+export function MandateGone(): StandInError {
+  return new StandInError(410, "The mandate is no longer available");
+}
+
 export function Unprocessable(detail: string, field?: string): StandInError {
   return new StandInError(422, detail, field);
 }

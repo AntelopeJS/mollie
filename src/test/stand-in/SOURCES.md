@@ -86,16 +86,17 @@ The stand-in is an HTTP server that answers the part of Mollie's API this module
 
 ## Customers and mandates
 
-| Behaviour                                                                                                                            | Basis                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| Create, read, update and delete a customer                                                                                           | spec                                                                                       |
-| A deleted customer, and every call under it, answers 410 `Gone` `The customer is no longer available`; an unknown customer stays 404 | observed from Mollie 2026-11-10 (GET, PATCH, DELETE, mandates, payments, subscriptions)    |
-| Deleting a customer cancels its mandates and subscriptions                                                                           | spec ("All mandates and subscriptions created for this customer will be canceled as well") |
-| Mandates are listed under the customer, newest first, paginated                                                                      | spec, doc `reference/pagination`                                                           |
-| Only SEPA Direct Debit and PayPal mandates can be created through the API                                                            | spec (`create-mandate`); the stand-in creates SEPA ones only                               |
-| Revoking a mandate cancels every subscription that charges it                                                                        | spec ("all connected subscriptions will be canceled")                                      |
-| …and leaves it listed as `invalid`; revoking it again is 404                                                                         | assumed                                                                                    |
-| A customer's payments are listed under the customer                                                                                  | spec                                                                                       |
+| Behaviour                                                                                                                            | Basis                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Create, read, update and delete a customer                                                                                           | spec                                                                                                                                            |
+| A deleted customer, and every call under it, answers 410 `Gone` `The customer is no longer available`; an unknown customer stays 404 | observed from Mollie 2026-11-10 (GET, PATCH, DELETE, mandates, payments, subscriptions)                                                         |
+| Deleting a customer cancels its mandates and subscriptions                                                                           | spec ("All mandates and subscriptions created for this customer will be canceled as well")                                                      |
+| Mandates are listed under the customer, newest first, paginated                                                                      | spec, doc `reference/pagination`                                                                                                                |
+| Only SEPA Direct Debit and PayPal mandates can be created through the API                                                            | spec (`create-mandate`); the stand-in creates SEPA ones only                                                                                    |
+| Revoking a mandate cancels every subscription that charges it                                                                        | spec ("all connected subscriptions will be canceled")                                                                                           |
+| …and leaves it listed as `invalid`                                                                                                   | assumed                                                                                                                                         |
+| …and reading or revoking it again answers 410 `Gone` `The mandate is no longer available`, without a field                           | doc `reference/get-mandate`, `reference/revoke-mandate` (their 410 response and its example); that a revoked mandate is what gets it is assumed |
+| A customer's payments are listed under the customer                                                                                  | spec                                                                                                                                            |
 
 ## Subscriptions
 
