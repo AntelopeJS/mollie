@@ -6,6 +6,7 @@ import {
   CreatePayment,
   CustomerNotFoundError,
   DeleteCustomer,
+  DetachPaymentMethod,
   PaymentError,
   PaymentNotFoundError,
 } from "@antelopejs/interface-payment";
@@ -24,13 +25,13 @@ import {
 
 const EUR = (value: number) => ({ value, currency: "EUR" });
 
-interface DeletedCustomer {
+interface SavedPayer {
   id: string;
   savedMethod: string;
 }
 
-async function deletedCustomer(): Promise<DeletedCustomer> {
-  const customer = await CreateCustomer({ name: "Deleted payer" }, Key());
+async function savedPayer(): Promise<SavedPayer> {
+  const customer = await CreateCustomer({ name: "Saved payer" }, Key());
   const mandate = await CurrentHarness().client.request(
     {
       method: "POST",
@@ -43,13 +44,18 @@ async function deletedCustomer(): Promise<DeletedCustomer> {
     },
     IsMollieMandate,
   );
-  await DeleteCustomer(customer.id, Key());
   return { id: customer.id, savedMethod: `${customer.id}:${mandate.id}` };
+}
+
+async function deletedCustomer(): Promise<SavedPayer> {
+  const customer = await savedPayer();
+  await DeleteCustomer(customer.id, Key());
+  return customer;
 }
 
 async function assertNamesCustomer(
   work: Promise<unknown>,
-  customer: DeletedCustomer,
+  customer: SavedPayer,
 ): Promise<void> {
   const error = await Rejected(work, CustomerNotFoundError);
   assert.equal(
@@ -131,6 +137,29 @@ describe("[mollie] creating a payment for a customer Mollie has deleted", functi
   });
 });
 
+describe("[mollie] authorizing a saved method that was detached", function () {
+  this.timeout(TEST_TIMEOUT);
+
+  it("reports the payment method as not found, not its customer", async () => {
+    const { savedMethod } = await savedPayer();
+    await DetachPaymentMethod(savedMethod, Key());
+    const error = await Rejected(
+      CreatePayment(
+        {
+          amount: EUR(2500),
+          reference: Reference(),
+          paymentMethod: savedMethod,
+          offSession: true,
+          authorizeOnly: true,
+        },
+        Key(),
+      ),
+      CustomerNotFoundError,
+    );
+    assert.equal(error.message, `No such payment method: ${savedMethod}`);
+  });
+});
+
 async function translated(
   status: number,
   named: Parameters<typeof TranslatingNamed>[0],
@@ -149,9 +178,9 @@ async function translated(
 describe("[mollie] a refusal of a call that names no payment", () => {
   const named = { customer: "cst_named", paymentMethod: "cst_named:mdt_named" };
 
-  it("blames the customer for a 410 or a customerId field, even beside a saved method", async () => {
+  it("blames the customer for a customerId field, even beside a saved method", async () => {
     for (const refusal of [
-      translated(410, named),
+      translated(410, named, "customerId"),
       translated(404, named, "customerId"),
     ]) {
       const error = await refusal;
