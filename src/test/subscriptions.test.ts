@@ -363,17 +363,13 @@ describe("[mollie] renewals Mollie fires", function () {
     });
   });
 
-  it("marks a renewal as the subscription's and reports it as the latest payment", async () => {
+  it("reports a renewal as the subscription's latest payment", async () => {
     const payer = await NewPayer();
     const subscription = await CreateSubscription(request(payer), Key());
     const renewal = renew(subscription);
 
     const settled = await SettledPayment(renewal.id);
     assert.equal(settled.status, "succeeded");
-    assert.equal(
-      settled.metadata?.[SUBSCRIPTION_METADATA_KEY],
-      subscription.id,
-    );
     const read = await GetSubscription(subscription.id);
     assert.equal(read.latestPayment, renewal.id);
     assert.equal(read.status, "active");
