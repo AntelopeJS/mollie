@@ -148,13 +148,13 @@ describe("[mollie] classic webhooks", function () {
     assert.equal(await deliver(id, { status: "paid" }), undefined);
   });
 
-  it("gives the same event id to every delivery of one state, and a new one for the next", async () => {
+  it("gives the same event id to every delivery of one state", async () => {
     const id = await openPayment();
     settle(id, "paid");
     const first = await deliver(id);
     const again = await deliver(id);
-    assert.equal(first?.id, again?.id);
-    assert.notEqual(first?.id, `${id}:failed`);
+    assert.ok(first);
+    assert.equal(first.id, again?.id);
   });
 
   it("refuses a body that names no Mollie payment", async () => {

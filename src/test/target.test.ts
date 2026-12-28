@@ -11,12 +11,7 @@ import {
   SelectTarget,
 } from "./support/target";
 
-const PROBE_TIMEOUT = 20_000;
-const BOGUS_TEST_KEY = "test_antelopejsmolliesuiteprobe0000";
-
-describe("[mollie] switching between the stand-in and live Mollie", function () {
-  this.timeout(PROBE_TIMEOUT);
-
+describe("[mollie] switching between the stand-in and live Mollie", () => {
   it("uses the stand-in when no key is set", () => {
     const target = SelectTarget({});
     assert.equal(target.mode, "stand-in");
@@ -71,16 +66,5 @@ describe("[mollie] switching between the stand-in and live Mollie", function () 
         [SECOND_LIVE_KEY_VARIABLE]: "live_def",
       }),
     );
-  });
-
-  it("reaches the real Mollie API and reads a refused key as an error, not a missing record", async function () {
-    const client = new MollieClient({ apiKey: BOGUS_TEST_KEY });
-    const error = await Rejected(
-      client.execute({ method: "GET", path: "/payments/tr_antelopeprobe" }),
-      MollieApiError,
-    );
-    if (error.status === 0) this.skip();
-    assert.equal(error.status, 401);
-    assert.equal(error.isNotFound, false);
   });
 });

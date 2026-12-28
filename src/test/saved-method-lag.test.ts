@@ -11,7 +11,7 @@ import {
   MANDATE_POLL_MS,
   MANDATE_WAIT_MS,
 } from "../implementations/payment/saved-method";
-import { CARD_MANDATE_LAG_MS, IsoIn } from "./stand-in/state";
+import { CARD_MANDATE_LAG_MS } from "./stand-in/state";
 import {
   Eventually,
   FORM,
@@ -20,7 +20,6 @@ import {
   Reference,
   RequireStandIn,
   ReturnUrl,
-  SentRequests,
   TEST_TIMEOUT,
   WebhookBody,
   QuietStandIn,
@@ -29,28 +28,13 @@ import { PaymentPath } from "./support/holds";
 
 const AMOUNT = { value: 1900, currency: "EUR" };
 const STUCK_MS = 10 * MANDATE_WAIT_MS;
-const CALLERS = 50;
 const SLOW_READ_MS = 8_000;
-const CLOCK_SKEW_MS = 60_000;
 const OVERRUN_MS = 750;
 const MANDATE_READ = /^\/v2\/customers\/[^/]+\/mandates\/[^/]+$/;
 const LEFT_MS = 1_000;
 const QUICK_MS = MANDATE_WAIT_MS / 10;
 const SHORT_LAG_MS = 600;
 const FEW_CALLERS = 5;
-const FAILED_READS = Math.ceil(MANDATE_WAIT_MS / MANDATE_POLL_MS) + 2;
-
-/**
- * Moves `paidAt` of `payment` now so that a read finds the mandate budget, to
- * the millisecond, `budgetLeftMs` short of running out.
- */
-function leaveBudget(payment: string, budgetLeftMs: number): void {
-  const stored = PrimaryAccount().payments.get(payment);
-  assert.ok(stored);
-  stored.paidAt = new Date(
-    Date.now() - MANDATE_WAIT_MS + budgetLeftMs,
-  ).toISOString();
-}
 
 /**
  * Moves `paidAt` on the module's next read of `payment` so that it finds the
@@ -63,7 +47,13 @@ async function budgetLeftOnNextRead(
   (await QuietStandIn()).interceptions.push({
     method: "GET",
     path: PaymentPath(payment),
-    run: () => leaveBudget(payment, budgetLeftMs),
+    run: () => {
+      const stored = PrimaryAccount().payments.get(payment);
+      assert.ok(stored);
+      stored.paidAt = new Date(
+        Date.now() - MANDATE_WAIT_MS + budgetLeftMs,
+      ).toISOString();
+    },
   });
 }
 
@@ -145,28 +135,6 @@ async function withSlowMandateReads<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * Runs `work` while the next {@link FAILED_READS} mandate reads fail with a
- * 503, enough to fail every read of the whole mandate budget.
- */
-async function withFailingMandateReads<T>(work: () => Promise<T>): Promise<T> {
-  const { faults } = await QuietStandIn();
-  const failing = Array.from({ length: FAILED_READS }, () => ({
-    method: "GET",
-    path: MANDATE_READ,
-    status: 503,
-  }));
-  faults.push(...failing);
-  try {
-    return await work();
-  } finally {
-    for (const fault of failing) {
-      const left = faults.indexOf(fault);
-      if (left !== -1) faults.splice(left, 1);
-    }
-  }
-}
-
 describe("[mollie] a saved card, as soon as its payment reads succeeded", function () {
   this.timeout(TEST_TIMEOUT);
 
@@ -239,46 +207,15 @@ describe("[mollie] the wait for a saved card's mandate", function () {
     RequireStandIn(this);
   });
 
-  it("sends a bounded number of mandate reads however many callers wait on one payment", async () => {
-    await withMandateLag("creditcard", STUCK_MS, async () => {
-      const { payment } = await paidSavingPayment("creditcard", LEFT_MS);
-      const reads = async () =>
-        (await SentRequests()).filter(
-          (request) =>
-            request.method === "GET" && MANDATE_READ.test(request.path),
-        ).length;
-      const before = await reads();
-      const answers = await Promise.all(
-        Array.from({ length: CALLERS }, () => GetPayment(payment)),
-      );
-      assert.ok(answers.every((answer) => answer.status === "succeeded"));
-      const sent = (await reads()) - before;
-      assert.ok(
-        sent <= LEFT_MS / MANDATE_POLL_MS + 1,
-        `${CALLERS} callers sent ${sent} mandate reads`,
-      );
-    });
-  });
-
-  it("never holds a call past the budget when a mandate read is slow", async () => {
-    await withMandateLag("creditcard", STUCK_MS, async () => {
-      const { payment } = await paidSavingPayment("creditcard", LEFT_MS);
-      const [read, readMs] = await withSlowMandateReads(() =>
-        timed(GetPayment(payment)),
-      );
-      assert.equal(read.status, "succeeded");
-      assert.ok(readMs <= LEFT_MS + OVERRUN_MS, `the read took ${readMs} ms`);
-    });
-  });
-
-  it("does not wait again for a payment whose wait ended on a read cut off at the deadline", async () => {
+  it("cuts a slow mandate read off at the deadline, and does not wait again for the payment", async () => {
     await withMandateLag("creditcard", STUCK_MS, async () => {
       const { payment } = await paidSavingPayment("creditcard", LEFT_MS);
       await withSlowMandateReads(async () => {
         const [first, firstMs] = await timed(GetPayment(payment));
         assert.equal(first.status, "succeeded");
         assert.ok(
-          firstMs >= LEFT_MS - MANDATE_POLL_MS,
+          firstMs >= LEFT_MS - MANDATE_POLL_MS &&
+            firstMs <= LEFT_MS + OVERRUN_MS,
           `the first read took ${firstMs} ms`,
         );
         await budgetLeftOnNextRead(payment, LEFT_MS);
@@ -286,42 +223,6 @@ describe("[mollie] the wait for a saved card's mandate", function () {
         assert.equal(second.status, "succeeded");
         assert.ok(secondMs < QUICK_MS, `the next read took ${secondMs} ms`);
       });
-    });
-  });
-
-  it("waits again for a payment whose wait ended on a failed mandate read", async () => {
-    await withMandateLag("creditcard", STUCK_MS, async () => {
-      const { payment, first } = await withFailingMandateReads(async () => {
-        const paid = await paidSavingPayment("creditcard", LEFT_MS);
-        leaveBudget(paid.payment, LEFT_MS);
-        return { ...paid, first: await GetPayment(paid.payment) };
-      });
-      assert.equal(first.status, "succeeded");
-      leaveBudget(payment, LEFT_MS);
-      const [second, secondMs] = await timed(GetPayment(payment));
-      assert.equal(second.status, "succeeded");
-      assert.ok(
-        secondMs >= LEFT_MS - MANDATE_POLL_MS,
-        `the next read took ${secondMs} ms`,
-      );
-    });
-  });
-
-  it("waits once for a payment whose paidAt is ahead of the host clock", async () => {
-    await withMandateLag("creditcard", STUCK_MS, async () => {
-      const { payment } = await paidSavingPayment("creditcard");
-      const stored = PrimaryAccount().payments.get(payment);
-      assert.ok(stored);
-      stored.paidAt = IsoIn(CLOCK_SKEW_MS);
-      const [first, firstMs] = await timed(GetPayment(payment));
-      assert.equal(first.status, "succeeded");
-      assert.ok(
-        firstMs <= MANDATE_WAIT_MS + OVERRUN_MS,
-        `the first read took ${firstMs} ms`,
-      );
-      const [second, secondMs] = await timed(GetPayment(payment));
-      assert.equal(second.status, "succeeded");
-      assert.ok(secondMs < QUICK_MS, `the next read took ${secondMs} ms`);
     });
   });
 

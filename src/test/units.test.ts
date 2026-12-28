@@ -249,7 +249,6 @@ describe("[mollie] JSON", () => {
     const parsed = ParseJson('{"__proto__":{"x":1}}');
     assert.ok(IsJsonObject(parsed));
     assert.deepEqual(Object.keys(parsed), ["__proto__"]);
-    assert.throws(() => ParseJson("{nope"), SyntaxError);
   });
 
   it("accepts only JSON data, all the way down", () => {

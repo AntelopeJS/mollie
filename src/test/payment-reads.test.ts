@@ -19,7 +19,7 @@ import {
 
 const MALFORMED = "tr_not_a_payment";
 const ABSENT = "tr_absent00000000";
-const IN_FLIGHT_MS = 200;
+const IN_FLIGHT_MS = 50;
 
 const ACTIONS: [string, (id: string) => Promise<Payment | Refund>][] = [
   ["capture", (id) => CapturePayment(id, Key())],

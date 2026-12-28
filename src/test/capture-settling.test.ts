@@ -24,6 +24,7 @@ import {
   Captured,
   CapturesHeld,
   CapturesSent,
+  HoldCaptures,
   OnceCaptured,
   PaymentPath,
   Sent,
@@ -31,6 +32,7 @@ import {
 } from "./support/holds";
 
 const SETTLE_POLL_MS = 250;
+const SETTLE_BUDGET_MS = 400;
 const SLOW_READ_MS = 3_000;
 const UNAVAILABLE = 503;
 
@@ -46,13 +48,16 @@ async function timed<T>(work: () => Promise<T>): Promise<[T, number]> {
 
 describe("[mollie] how a capture ends after Mollie accepts it", function () {
   this.timeout(TEST_TIMEOUT);
+  let settleTimeoutMs: number;
 
   before(function () {
     RequireStandIn(this);
+    settleTimeoutMs = budgetMs();
   });
 
   afterEach(async () => {
     const standIn = await QuietStandIn();
+    GetAccount().settleTimeoutMs = settleTimeoutMs;
     standIn.captureDelayMs = 100;
     standIn.captureOutcome = "succeeded";
     standIn.outage = undefined;
@@ -62,7 +67,7 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
   });
 
   it("refuses to cancel a payment whose capture is in flight, without writing to Mollie", async () => {
-    StandIn().captureDelayMs = undefined;
+    HoldCaptures();
     const id = await AuthorizedHold();
     await CapturePayment(id, Key(), TEN);
     const error = await Rejected(
@@ -123,7 +128,7 @@ describe("[mollie] how a capture ends after Mollie accepts it", function () {
   });
 
   it("returns pending within one poll of the budget when Mollie is slow to answer a read", async () => {
-    StandIn().captureDelayMs = undefined;
+    HoldCaptures(SETTLE_BUDGET_MS);
     const id = await AuthorizedHold();
     await OnceCaptured(id, (standIn) =>
       standIn.delays.push({
