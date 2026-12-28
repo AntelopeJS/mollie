@@ -29,9 +29,9 @@ const PENDING_MANDATE: MollieMandate = {
 };
 
 /**
- * A client whose mandate reads all find the mandate pending, or all fail with
- * a 503 after {@link READ_MS} real milliseconds unless their signal aborts
- * first.
+ * A client whose mandate reads all find the mandate pending on the next turn of
+ * the event loop, or all fail with a 503 after {@link READ_MS} real
+ * milliseconds unless their signal aborts first.
  */
 class MandateClient extends MollieClient {
   reads = 0;
@@ -46,8 +46,10 @@ class MandateClient extends MollieClient {
     isAnswer: Guard<T>,
   ): Promise<T> {
     this.reads += 1;
-    if (this.answer === "pending" && isAnswer(PENDING_MANDATE))
+    if (this.answer === "pending" && isAnswer(PENDING_MANDATE)) {
+      await new Promise((resolve) => setImmediate(resolve));
       return PENDING_MANDATE;
+    }
     this.inFlight += 1;
     try {
       await new Promise<void>((resolve) => {
