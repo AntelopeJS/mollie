@@ -139,6 +139,17 @@ describe("[mollie] the mandate wait on a mocked clock", () => {
     );
   });
 
+  it("waits again for a payment whose wait ended on a failed mandate read", async () => {
+    const client = new MandateClient("failing");
+    const account: Account = { client, settleTimeoutMs: 1 };
+    for (const wait of ["the first wait", "the next wait"]) {
+      const started = Date.now();
+      const payment = paidCard("tr_failing", LEFT_MS);
+      await runToEnd(AwaitSavedMethod(account, payment), client, undefined);
+      assert.equal(Date.now() - started, LEFT_MS, wait);
+    }
+  });
+
   it("waits the budget once for a payment whose paidAt is ahead of the host clock", async () => {
     const client = new MandateClient("pending");
     const account: Account = { client, settleTimeoutMs: 1 };
