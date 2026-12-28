@@ -1,5 +1,47 @@
 # Changelog
 
+## v0.2.0
+
+[compare changes](https://github.com/AntelopeJS/mollie/compare/v0.1.3...v0.2.0)
+
+### 🩹 Fixes
+
+- **client:** Translate a cut answer and page under an apiUrl with a path ([#131](https://github.com/AntelopeJS/mollie/pull/131))
+- **subscriptions:** Never charge an ended subscription, and resolve replays first ([#132](https://github.com/AntelopeJS/mollie/pull/132))
+- **payment:** Name the revoked saved method, not its customer, as not found ([#136](https://github.com/AntelopeJS/mollie/pull/136))
+- **deps:** Move to interface-payment 0.3 ([#137](https://github.com/AntelopeJS/mollie/pull/137))
+
+### 🏡 Chore
+
+- **deps:** Update antelopejs tooling configs ([#112](https://github.com/AntelopeJS/mollie/pull/112))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.22 ([#113](https://github.com/AntelopeJS/mollie/pull/113))
+- **deps:** Update dependency @antelopejs/core to v1.25.4 ([#115](https://github.com/AntelopeJS/mollie/pull/115))
+- **deps:** Update dependency @antelopejs/core to v1.25.5 ([#117](https://github.com/AntelopeJS/mollie/pull/117))
+- **deps:** Update dependency @antelopejs/tooling-configs to ~0.11.0 ([#116](https://github.com/AntelopeJS/mollie/pull/116))
+- **deps:** Update dependency @antelopejs/core to ~1.26.0 ([#119](https://github.com/AntelopeJS/mollie/pull/119))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.7 ([#118](https://github.com/AntelopeJS/mollie/pull/118))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.8 ([#120](https://github.com/AntelopeJS/mollie/pull/120))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.9 ([#122](https://github.com/AntelopeJS/mollie/pull/122))
+- **deps:** Update antelopejs packages ([#121](https://github.com/AntelopeJS/mollie/pull/121))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.10 ([#123](https://github.com/AntelopeJS/mollie/pull/123))
+- **deps:** Update dependency @types/node to ^22.20.8 ([#125](https://github.com/AntelopeJS/mollie/pull/125))
+- **deps:** Update non-major dependencies ([#126](https://github.com/AntelopeJS/mollie/pull/126))
+- **deps:** Update pnpm to v10.34.10 ([#127](https://github.com/AntelopeJS/mollie/pull/127))
+- **deps:** Update non-major dependencies ([#128](https://github.com/AntelopeJS/mollie/pull/128))
+- **deps:** Update antelopejs packages ([#129](https://github.com/AntelopeJS/mollie/pull/129))
+- **deps:** Update antelopejs packages ([#130](https://github.com/AntelopeJS/mollie/pull/130))
+- **deps:** Update non-major dependencies ([#134](https://github.com/AntelopeJS/mollie/pull/134))
+
+### ✅ Tests
+
+- **stand-in:** Drain webhook deliveries before tests touch shared state ([#114](https://github.com/AntelopeJS/mollie/pull/114))
+- **stand-in:** Seed and read the request log only through QuietStandIn ([#124](https://github.com/AntelopeJS/mollie/pull/124))
+- Halve the suite time and drop duplicate tests ([#135](https://github.com/AntelopeJS/mollie/pull/135))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.1.3
 
 [compare changes](https://github.com/AntelopeJS/mollie/compare/v0.1.2...v0.1.3)
