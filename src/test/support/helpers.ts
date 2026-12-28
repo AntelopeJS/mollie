@@ -18,7 +18,8 @@ import type { Account } from "../stand-in/state";
 import type { MollieStandIn } from "../stand-in/server";
 
 const SETTLE_TIMEOUT_MS = 20_000;
-const SETTLE_POLL_MS = 50;
+const LIVE_POLL_MS = 50;
+const STAND_IN_POLL_MS = 10;
 const RETURN_URL = "https://merchant.invalid/return/module-tests";
 
 export const TEST_TIMEOUT = 60_000;
@@ -136,7 +137,7 @@ export async function SettledPayment(
   const deadline = Date.now() + SETTLE_TIMEOUT_MS;
   let payment = await GetPayment(id, provider);
   while (!isSettled(payment) && Date.now() < deadline) {
-    await delay(SETTLE_POLL_MS);
+    await delay(CurrentHarness().standIn ? STAND_IN_POLL_MS : LIVE_POLL_MS);
     payment = await GetPayment(id, provider);
   }
   return payment;
@@ -161,7 +162,7 @@ export async function Eventually(
 ): Promise<void> {
   const deadline = Date.now() + SETTLE_TIMEOUT_MS;
   while (!check() && Date.now() < deadline) {
-    await delay(SETTLE_POLL_MS);
+    await delay(STAND_IN_POLL_MS);
   }
   if (!check()) throw new Error(`Timed out waiting for ${label}`);
 }

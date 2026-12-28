@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { CreatePayment, type Payment } from "@antelopejs/interface-payment";
 
+import { GetAccount } from "../../accounts";
 import { CurrentHarness } from "./harness";
 import {
   Key,
@@ -9,6 +10,7 @@ import {
   SentRequests,
   SettledPayment,
   QuietStandIn,
+  StandIn,
 } from "./helpers";
 import type { MollieStandIn } from "../stand-in/server";
 
@@ -30,6 +32,15 @@ export async function AuthorizedHold(): Promise<string> {
   );
   assert.equal((await SettledPayment(created.id)).status, "authorized");
   return created.id;
+}
+
+/**
+ * Keeps every capture `pending` at the stand-in until `settleCaptures`, and
+ * gives `CapturePayment` `settleTimeoutMs` to wait for one, by default nothing.
+ */
+export function HoldCaptures(settleTimeoutMs = 0): void {
+  StandIn().captureDelayMs = undefined;
+  GetAccount().settleTimeoutMs = settleTimeoutMs;
 }
 
 export function Captured(payment: Payment): [string, number] {

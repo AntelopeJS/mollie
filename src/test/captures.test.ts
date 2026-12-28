@@ -8,6 +8,7 @@ import {
   PaymentError,
 } from "@antelopejs/interface-payment";
 
+import { GetAccount } from "../accounts";
 import { CurrentHarness } from "./support/harness";
 import { CreateCapture } from "./stand-in/payments-api";
 import {
@@ -24,13 +25,17 @@ import {
   Captured,
   CapturesHeld,
   CapturesSent,
+  HoldCaptures,
   PaymentPath,
   TEN,
 } from "./support/holds";
 
+const SETTLE_BUDGET_MS = 400;
+
 describe("[mollie] a capture Mollie applies after it answers", function () {
   this.timeout(TEST_TIMEOUT);
   let captureDelayMs: number | undefined;
+  let settleTimeoutMs: number;
 
   before(function () {
     RequireStandIn(this);
@@ -38,10 +43,12 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
 
   beforeEach(() => {
     captureDelayMs = StandIn().captureDelayMs;
+    settleTimeoutMs = GetAccount().settleTimeoutMs;
   });
 
   afterEach(() => {
     StandIn().captureDelayMs = captureDelayMs;
+    GetAccount().settleTimeoutMs = settleTimeoutMs;
   });
 
   it("returns the payment succeeded once Mollie applies the capture within the settle budget", async () => {
@@ -51,7 +58,7 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
   });
 
   it("reports a capture still pending when the budget runs out as pending with its amount, and reads it back the same", async () => {
-    StandIn().captureDelayMs = undefined;
+    HoldCaptures(SETTLE_BUDGET_MS);
     const id = await AuthorizedHold();
     assert.deepEqual(Captured(await CapturePayment(id, Key(), TEN)), [
       "pending",
@@ -63,7 +70,7 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
   });
 
   it("reads a checkout session with a capture in flight as pending, as GetPayment does", async () => {
-    StandIn().captureDelayMs = undefined;
+    HoldCaptures();
     const id = await AuthorizedHold();
     assert.equal((await GetCheckoutSession(id)).status, "authorized");
     await CapturePayment(id, Key(), TEN);
@@ -71,7 +78,7 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
   });
 
   it("refuses a second capture while the first is pending, without sending it to Mollie", async () => {
-    StandIn().captureDelayMs = undefined;
+    HoldCaptures();
     const id = await AuthorizedHold();
     await CapturePayment(id, Key(), TEN);
     const error = await Rejected(
@@ -83,7 +90,7 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
   });
 
   it("returns the original capture for a replayed key while Mollie still has it pending", async () => {
-    StandIn().captureDelayMs = undefined;
+    HoldCaptures();
     const id = await AuthorizedHold();
     const key = Key();
     await CapturePayment(id, key, TEN);
@@ -93,7 +100,7 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
   });
 
   it("reports a capture another caller made between its read and its request as a state error", async () => {
-    StandIn().captureDelayMs = undefined;
+    HoldCaptures();
     const id = await AuthorizedHold();
     (await QuietStandIn()).interceptions.push({
       method: "POST",
