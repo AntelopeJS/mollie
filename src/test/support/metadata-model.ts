@@ -39,7 +39,7 @@ const ID_ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".split("");
 const MOLLIE_ID_LENGTH = 10;
 const KEY_HASH_LENGTH = 8;
-const STARTS: readonly StartKind[] = ["anchor", "charged", "trial"];
+export const STARTS: readonly StartKind[] = ["anchor", "charged", "trial"];
 const PLAIN = { noNullPrototype: true };
 const LAST_INSTANT = Date.UTC(2100, 0, 1);
 const LAST_STORED_END = Date.UTC(9999, 11, 31);
@@ -227,7 +227,6 @@ function idArb(prefix: string): fc.Arbitrary<string> {
 
 /** Mollie ids as Mollie writes them: a prefix and ten letters or digits. */
 export const IdArb = {
-  customer: idArb("cst"),
   payment: idArb("tr"),
   subscription: idArb("sub"),
 };
@@ -340,24 +339,18 @@ export const EarlyEndsArb = fc.dictionary(IdArb.subscription, EarlyEndArb, {
   maxKeys: 4,
 });
 
-/** Each own record the module writes, by the resource it writes it on. */
-export const OwnRecordArb = fc.oneof(
-  fc
-    .record({ reference: KeyArb }, PLAIN)
-    .map((own) => ({ kind: "payment", own })),
-  fc
-    .record({ reference: KeyArb, subscription: KeyArb }, PLAIN)
-    .map((own) => ({ kind: "charge", own })),
-  fc.record({ key: KeyArb }, PLAIN).map((own) => ({ kind: "capture", own })),
-  fc
-    .record(
-      { key: KeyArb, reason: KeyArb },
-      { ...PLAIN, requiredKeys: ["key"] },
-    )
-    .map((own) => ({ kind: "refund", own })),
-  fc.constant({ kind: "customer", own: {} }),
-  EarlyEndsArb.map((endedEarly) => ({ kind: "customer", own: { endedEarly } })),
-  OwnSubscriptionArb.map((own) => ({ kind: "subscription", own })),
+/** Each own record the module writes, across all resources. */
+export const OwnRecordArb: fc.Arbitrary<object> = fc.oneof(
+  fc.record({ reference: KeyArb }, PLAIN),
+  fc.record({ reference: KeyArb, subscription: KeyArb }, PLAIN),
+  fc.record({ key: KeyArb }, PLAIN),
+  fc.record(
+    { key: KeyArb, reason: KeyArb },
+    { ...PLAIN, requiredKeys: ["key"] },
+  ),
+  fc.constant({}),
+  EarlyEndsArb.map((endedEarly) => ({ endedEarly })),
+  OwnSubscriptionArb,
 );
 
 /** What the module merges into its own record: one of the changes its calls make. */
@@ -441,7 +434,7 @@ const ForeignOwnArb = fc.oneof(
   ),
 );
 
-const OWN_SUBSCRIPTION_FIELDS = [
+export const OWN_SUBSCRIPTION_FIELDS: readonly string[] = [
   "reference",
   "createKey",
   "interval",
@@ -450,7 +443,7 @@ const OWN_SUBSCRIPTION_FIELDS = [
   "firstPayment",
   "refused",
   "cancel",
-] as const;
+];
 
 /** A well-formed own subscription record with one field holding a value of any type. */
 const MistypedOwnSubscriptionArb: fc.Arbitrary<JsonValue> = fc
@@ -509,7 +502,7 @@ export const AnyMetadataArb: fc.Arbitrary<JsonValue> = fc.oneof(
   fc
     .tuple(ForeignObjectArb, ForeignOwnArb)
     .map(([foreign, own]) => ({ ...foreign, [OWN]: own })),
-  OwnRecordArb.chain(({ own }) =>
+  OwnRecordArb.chain((own) =>
     CallerArb.map((caller) => Wire({ [OWN]: own, [CALLER]: caller })),
   ),
   ForeignValueArb.map((value) => JSON.stringify(value)),

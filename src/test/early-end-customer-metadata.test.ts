@@ -10,7 +10,7 @@ import {
 import { IsMollieCustomer } from "../mollie/resources";
 import type { JsonValue } from "../mollie/types";
 import { CurrentHarness } from "./support/harness";
-import { Holds, IsObject } from "./support/metadata-model";
+import { Bytes, Holds, IsObject } from "./support/metadata-model";
 import { NewPayer } from "./support/payers";
 import {
   Key,
@@ -31,10 +31,6 @@ async function storedMetadata(customerId: string): Promise<JsonValue> {
     IsMollieCustomer,
   );
   return customer.metadata ?? null;
-}
-
-function bytes(value: JsonValue): number {
-  return Buffer.byteLength(JSON.stringify(value), "utf8");
 }
 
 function assertKept(stored: JsonValue, written: JsonValue): void {
@@ -152,7 +148,7 @@ describe("[mollie] an early end whose record would not fit the customer's metada
     const payer = await customerHolding(holderOf("x"));
     const subscription = await endedAtPeriodEnd(payer);
     await CancelSubscription(subscription.id, Key(), "now");
-    return bytes(await storedMetadata(payer.customer)) - bytes(holderOf("x"));
+    return Bytes(await storedMetadata(payer.customer)) - Bytes(holderOf("x"));
   }
 
   const HOLDERS: [string, (pad: string) => JsonValue][] = [
@@ -166,20 +162,20 @@ describe("[mollie] an early end whose record would not fit the customer's metada
   for (const [name, holderOf] of HOLDERS) {
     it(`records the early end on ${name} when the customer's metadata then holds exactly Mollie's limit`, async () => {
       const overhead = await overheadOf(holderOf);
-      const padding = LIMIT - overhead - bytes(holderOf(""));
+      const padding = LIMIT - overhead - Bytes(holderOf(""));
       const metadata = holderOf("a".repeat(padding));
       const payer = await customerHolding(metadata);
       const subscription = await endedAtPeriodEnd(payer);
       await CancelSubscription(subscription.id, Key(), "now");
-      assert.equal(bytes(await storedMetadata(payer.customer)), LIMIT);
+      assert.equal(Bytes(await storedMetadata(payer.customer)), LIMIT);
     });
 
     it(`refuses the early end on ${name} one byte past Mollie's limit, with no write and the metadata untouched`, async () => {
       const overhead = await overheadOf(holderOf);
-      const padding = LIMIT - overhead - bytes(holderOf("")) + 1;
+      const padding = LIMIT - overhead - Bytes(holderOf("")) + 1;
       const metadata = holderOf("a".repeat(padding));
       const payer = await customerHolding(metadata);
-      assert.ok(bytes(metadata) <= LIMIT);
+      assert.ok(Bytes(metadata) <= LIMIT);
       const subscription = await endedAtPeriodEnd(payer);
       const patches = await customerPatches(payer.customer);
       const error = await Rejected(
@@ -194,7 +190,7 @@ describe("[mollie] an early end whose record would not fit the customer's metada
 
   it("counts the bytes of the metadata, not its characters", async () => {
     const overhead = await overheadOf((pad) => pad);
-    const characters = (LIMIT - overhead - bytes("")) / 2 + 1;
+    const characters = (LIMIT - overhead - Bytes("")) / 2 + 1;
     const metadata = "é".repeat(Math.floor(characters));
     assert.ok(metadata.length < LIMIT - overhead);
     const payer = await customerHolding(metadata);
@@ -224,9 +220,9 @@ describe("[mollie] the stand-in's limit on metadata", function () {
         path: `/customers/${payer.customer}`,
         body: { metadata },
       });
-    await patch("a".repeat(LIMIT - bytes("")));
+    await patch("a".repeat(LIMIT - Bytes("")));
     const refused = { status: 422, field: "metadata" };
-    await assert.rejects(patch("a".repeat(LIMIT - bytes("") + 1)), refused);
+    await assert.rejects(patch("a".repeat(LIMIT - Bytes("") + 1)), refused);
     await assert.rejects(patch("é".repeat(LIMIT / 2)), refused);
   });
 });

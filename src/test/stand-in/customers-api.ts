@@ -15,7 +15,7 @@ import {
   type StandInResponse,
   TextOf,
 } from "./state";
-import { IsJsonString } from "../../mollie/metadata";
+import { IsText } from "../../mollie/guards";
 import type {
   MollieCustomer,
   MollieMandate,
@@ -145,10 +145,10 @@ export function CreateMandate(request: Request): StandInResponse {
   const customerId = request.params[0];
   CustomerOf(request.account, customerId);
   const { body } = request;
-  if (!IsJsonString(body.consumerName)) {
+  if (!IsText(body.consumerName)) {
     throw Unprocessable("The consumer name is missing", "consumerName");
   }
-  if (body.method !== "directdebit" || !IsJsonString(body.consumerAccount)) {
+  if (body.method !== "directdebit" || !IsText(body.consumerAccount)) {
     throw Unprocessable(
       "Only SEPA Direct Debit mandates with an IBAN are supported here",
       "method",

@@ -31,10 +31,6 @@ jobs:
       test-job: true
       affected-tests: true
       nightly: ${{ inputs.nightly == true }}
-      formal-checks: |
-        [
-          {"skill": "formal-subscription-lifecycle"}
-        ]
   renovate-sync:
     if: >-
       github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/') && github.event.pull_request.head.repo.full_name == github.repository

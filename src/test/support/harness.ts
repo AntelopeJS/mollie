@@ -21,7 +21,6 @@ export interface Harness {
   apiUrl?: string;
   standIn?: MollieStandIn;
   client: MollieClient;
-  secondClient?: MollieClient;
   payer: TestPayer;
   policy: PayerPolicy;
   chargeable: string;
@@ -171,11 +170,6 @@ export async function StartHarness(
     policy,
     chargeable,
     declining,
-    ...DefinedFields({
-      secondClient: target.secondApiKey
-        ? new MollieClient({ apiKey: target.secondApiKey, apiUrl })
-        : undefined,
-    }),
   };
   globalThis.antelopejsMollieTestHarness = harness;
   return harness;

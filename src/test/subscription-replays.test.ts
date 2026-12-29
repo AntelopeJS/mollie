@@ -5,19 +5,17 @@ import {
   CreateSubscription,
   InvalidSubscriptionRequestError,
   ListSubscriptions,
-  type SubscriptionRequest,
 } from "@antelopejs/interface-subscriptions";
 
 import { IsText } from "../mollie/guards";
 import { ReadOwn } from "../mollie/metadata";
 import { ParsePaymentMethodId } from "../mollie/ids";
 import type { MolliePayment } from "../mollie/types";
-import { NewPayer, type Payer } from "./support/payers";
+import { MonthlyRequest, NewPayer, type Payer } from "./support/payers";
 import {
   Key,
   PrimaryAccount,
   QuietStandIn,
-  Reference,
   RequireStandIn,
   TEST_TIMEOUT,
   Within,
@@ -25,20 +23,6 @@ import {
 import "./support/relay";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function request(
-  payer: Payer,
-  overrides: Partial<SubscriptionRequest> = {},
-): SubscriptionRequest {
-  return {
-    reference: Reference(),
-    customer: payer.customer,
-    paymentMethod: payer.paymentMethod,
-    amount: { value: 1900, currency: "EUR" },
-    interval: "month",
-    ...overrides,
-  };
-}
 
 function firstCharges(subscription: string): MolliePayment[] {
   return [...PrimaryAccount().payments.values()].filter(
@@ -66,7 +50,7 @@ describe("[mollie] a replay of a creation whose terms no longer hold", function 
     it(`returns the subscription to a replay after ${change}`, async () => {
       const payer = await NewPayer();
       const key = Key();
-      const body = request(
+      const body = MonthlyRequest(
         payer,
         start === undefined ? {} : { trialEnd: Date.now() + start },
       );
@@ -82,7 +66,7 @@ describe("[mollie] a replay of a creation whose terms no longer hold", function 
   it("charges nothing on a replay of a failed creation the caller cancelled", async () => {
     const payer = await NewPayer();
     const key = Key();
-    const body = request(payer);
+    const body = MonthlyRequest(payer);
     (await QuietStandIn()).faults.push({
       method: "POST",
       path: /^\/v2\/payments$/,
@@ -103,7 +87,7 @@ describe("[mollie] a replay of a creation whose terms no longer hold", function 
   it("returns a cancelled subscription with the first charge whose record was lost", async () => {
     const payer = await NewPayer();
     const key = Key();
-    const body = request(payer);
+    const body = MonthlyRequest(payer);
     (await QuietStandIn()).faults.push({
       method: "PATCH",
       path: /^\/v2\/customers\/[^/]+\/subscriptions\/[^/]+$/,
@@ -132,7 +116,7 @@ describe("[mollie] a replay of a creation whose terms no longer hold", function 
       { customer: elsewhere, paymentMethod: `${elsewhere}:${child}` },
     ]) {
       await assert.rejects(
-        () => CreateSubscription(request(payer, overrides), Key()),
+        () => CreateSubscription(MonthlyRequest(payer, overrides), Key()),
         InvalidSubscriptionRequestError,
       );
     }

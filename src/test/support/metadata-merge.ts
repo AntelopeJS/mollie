@@ -4,8 +4,8 @@ import fc from "fast-check";
 
 import { ReadOwnSubscription } from "../../implementations/subscriptions/records";
 import {
-  FitsMetadataLimit,
   MergeOwn,
+  MetadataRoom,
   ReadCallerMetadata,
   WriteMetadata,
 } from "../../mollie/metadata";
@@ -68,7 +68,7 @@ export const mergeKeepsOwnText = fc.property(
 );
 
 /**
- * `FitsMetadataLimit` tells a merged early end that fits Mollie's limit from
+ * `MetadataRoom` tells a merged early end that fits Mollie's limit from
  * one that does not by the UTF-8 bytes of its JSON text, whatever the
  * metadata merged into.
  */
@@ -79,7 +79,7 @@ export const mergeIsSizeChecked = fc.property(
     const merged = MergeOwn(foreign, { endedEarly });
     const size = Bytes(Wire(merged));
     assert.equal(
-      FitsMetadataLimit(merged),
+      MetadataRoom(merged) >= 0,
       size <= MOLLIE_METADATA_BYTES,
       `${size} bytes`,
     );

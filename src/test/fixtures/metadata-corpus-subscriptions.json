@@ -61,64 +61,6 @@
       }
     },
     {
-      "name": "early-end-first-release",
-      "since": "ef5dfaf",
-      "until": "eedbca1",
-      "writer": "subscriptions/records.ts RecordEarlyEnd",
-      "seed": {
-        "customer": {
-          "id": "cst_corpusEnd01",
-          "metadata": {
-            "antelope": {
-              "endedEarly": {
-                "sub_corpusEnd01": {
-                  "endedAt": 1779265800000,
-                  "endsAt": 4102444800000,
-                  "key": "corpus-cancel-now-1"
-                }
-              }
-            },
-            "metadata": {}
-          }
-        },
-        "subscription": {
-          "id": "sub_corpusEnd01",
-          "status": "canceled",
-          "metadata": {
-            "antelope": {
-              "reference": "sub-ref-11",
-              "createKey": "corpus-create-11",
-              "interval": "month",
-              "intervalCount": 1,
-              "start": "anchor",
-              "cancel": {
-                "timing": "period_end",
-                "key": "corpus-cancel-11",
-                "endsAt": 4102444800000
-              }
-            },
-            "metadata": {}
-          }
-        }
-      },
-      "reads": {
-        "customer": {
-          "metadata": null
-        },
-        "subscription": {
-          "reference": "sub-ref-11",
-          "interval": "month",
-          "intervalCount": 1,
-          "status": "canceled",
-          "cancelAtPeriodEnd": false,
-          "endedAt": 1779265800000,
-          "trialEnd": null,
-          "latestPayment": null,
-          "metadata": null
-        }
-      }
-    },
-    {
       "name": "early-end",
       "since": "eedbca1",
       "until": null,

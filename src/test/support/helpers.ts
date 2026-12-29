@@ -128,19 +128,30 @@ export function RequireStandIn(context: Mocha.Context): void {
   if (!CurrentHarness().standIn) context.skip();
 }
 
-export async function SettledPayment(
-  id: string,
-  isSettled: (payment: Payment) => boolean = (payment) =>
-    payment.status !== "pending" && payment.status !== "requires_action",
-  provider?: string,
-): Promise<Payment> {
+export async function SettledPayment(id: string): Promise<Payment> {
   const deadline = Date.now() + SETTLE_TIMEOUT_MS;
-  let payment = await GetPayment(id, provider);
-  while (!isSettled(payment) && Date.now() < deadline) {
+  let payment = await GetPayment(id);
+  while (
+    (payment.status === "pending" || payment.status === "requires_action") &&
+    Date.now() < deadline
+  ) {
     await delay(CurrentHarness().standIn ? STAND_IN_POLL_MS : LIVE_POLL_MS);
-    payment = await GetPayment(id, provider);
+    payment = await GetPayment(id);
   }
   return payment;
+}
+
+export interface Latch {
+  promise: Promise<void>;
+  open: () => void;
+}
+
+export function NewLatch(): Latch {
+  let open = (): void => undefined;
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
 }
 
 export async function Within<T>(

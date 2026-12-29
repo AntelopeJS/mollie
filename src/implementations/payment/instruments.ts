@@ -70,6 +70,7 @@ const CARD_METHOD = "creditcard";
 
 interface MandateInstrument {
   kind: "mandate";
+  id: string;
   customerId: string;
   mandateId: string;
   fields: Record<string, string>;
@@ -91,6 +92,7 @@ export function ResolveInstrument(paymentMethod?: string): Instrument {
   if (saved) {
     return {
       kind: "mandate",
+      id: paymentMethod,
       customerId: saved.parent,
       mandateId: saved.child,
       fields: { customerId: saved.parent, mandateId: saved.child },
@@ -140,7 +142,7 @@ export function AssertConsistent(
     request.customer !== undefined &&
     request.customer !== instrument.customerId;
   if (isOtherCustomer) {
-    throw NotFound(request.paymentMethod ?? "", "payment method");
+    throw NotFound(instrument.id, "payment method");
   }
 }
 
@@ -172,9 +174,11 @@ async function readMandate(
 async function mandateMethod(
   account: Account,
   instrument: MandateInstrument,
-  paymentMethod: string,
 ): Promise<string> {
-  const named = { customer: instrument.customerId, paymentMethod };
+  const named = {
+    customer: instrument.customerId,
+    paymentMethod: instrument.id,
+  };
   const mandate = await TranslatingNamed(named, () =>
     readMandate(account, instrument),
   );
@@ -190,10 +194,9 @@ function refuseManualCapture(method: string): never {
 export async function AssertCapturable(
   account: Account,
   instrument: Instrument,
-  paymentMethod: string,
 ): Promise<void> {
   if (instrument.kind === "mandate") {
-    const method = await mandateMethod(account, instrument, paymentMethod);
+    const method = await mandateMethod(account, instrument);
     if (!MANUAL_CAPTURE_MANDATES.has(method)) refuseManualCapture(method);
     return;
   }

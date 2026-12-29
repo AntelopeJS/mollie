@@ -46,8 +46,6 @@ import {
 
 const PAYMENT_ENTITY = "payment";
 const MANUAL = "manual";
-const CAPTURE_PAGE = "?limit=250";
-const REFUND_PAGE = "?limit=250";
 const SETTLE_POLL_MS = 250;
 const UNPROCESSABLE = 422;
 const CAPTURE_FAILED = "capture_failed";
@@ -90,7 +88,7 @@ export async function ListRefunds(
   paymentId: string,
 ): Promise<MollieRefund[]> {
   return account.client.list(
-    `/payments/${paymentId}/refunds${REFUND_PAGE}`,
+    `/payments/${paymentId}/refunds`,
     "refunds",
     IsMollieRefund,
   );
@@ -149,7 +147,7 @@ export async function CreatePayment(
   AssertConsistent(request, instrument);
   const account = GetAccount(provider);
   if (request.authorizeOnly) {
-    await AssertCapturable(account, instrument, request.paymentMethod ?? "");
+    await AssertCapturable(account, instrument);
   }
   const named =
     instrument.kind === "mandate"
@@ -236,7 +234,7 @@ function readCaptures(
   signal?: AbortSignal,
 ): Promise<MollieCapture[]> {
   return account.client.list(
-    `/payments/${id}/captures${CAPTURE_PAGE}`,
+    `/payments/${id}/captures`,
     "captures",
     IsMollieCapture,
     signal,

@@ -1,38 +1,18 @@
 import { IsMollieSubscription } from "../../mollie/resources";
 import type { Account } from "../../accounts";
 import { IsText } from "../../mollie/guards";
-import { type OwnFields, ReadOwn } from "../../mollie/metadata";
+import { ReadOwn } from "../../mollie/metadata";
 import { MollieApiError } from "../../mollie/errors";
 import { SubscriptionId } from "../../mollie/ids";
 import type { MolliePayment, MollieSubscription } from "../../mollie/types";
 
-interface OwnSubscriptionData {
-  reference: string;
-}
+const OWN_SUBSCRIPTION = { reference: IsText };
+const OWN_CHARGE = { subscription: IsText };
 
-interface OwnChargeData {
-  subscription: string;
-}
-
-const OWN_SUBSCRIPTION: OwnFields<OwnSubscriptionData> = { reference: IsText };
-const OWN_CHARGE: OwnFields<OwnChargeData> = { subscription: IsText };
-
-function isOwnSubscriptionData(
-  own: Partial<OwnSubscriptionData> | undefined,
-): own is OwnSubscriptionData {
-  return typeof own?.reference === "string";
-}
-
-function isOwnChargeData(
-  own: Partial<OwnChargeData> | undefined,
-): own is OwnChargeData {
-  return typeof own?.subscription === "string";
-}
-
-function IsOwnSubscription(subscription: MollieSubscription): boolean {
-  return isOwnSubscriptionData(
-    ReadOwn(subscription.metadata, OWN_SUBSCRIPTION),
-  );
+export function SubscriptionOfFirstCharge(
+  payment: MolliePayment,
+): string | undefined {
+  return ReadOwn(payment.metadata, OWN_CHARGE)?.subscription;
 }
 
 async function spawnedBy(
@@ -64,15 +44,16 @@ export async function SubscriptionOfPayment(
   account: Account,
   payment: MolliePayment,
 ): Promise<ChargedSubscription | undefined> {
-  const charged = ReadOwn(payment.metadata, OWN_CHARGE);
-  if (isOwnChargeData(charged)) return { id: charged.subscription };
+  const firstCharge = SubscriptionOfFirstCharge(payment);
+  if (firstCharge !== undefined) return { id: firstCharge };
   if (!payment.subscriptionId || !payment.customerId) return undefined;
   const subscription = await spawnedBy(
     account,
     payment.customerId,
     payment.subscriptionId,
   );
-  return subscription && IsOwnSubscription(subscription)
+  return subscription &&
+    ReadOwn(subscription.metadata, OWN_SUBSCRIPTION)?.reference !== undefined
     ? {
         id: SubscriptionId(payment.customerId, payment.subscriptionId),
         mollie: subscription,

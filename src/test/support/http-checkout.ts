@@ -54,8 +54,6 @@ function formFor(visit: Visit, outcome: MolliePaymentStatus): Form | undefined {
 
 /** Completes the stand-in's checkout pages with plain HTTP form posts. */
 export class HttpCheckout implements Checkout {
-  private readonly cookies = new Map<string, string>();
-
   async complete(start: string, outcome: MolliePaymentStatus): Promise<void> {
     let visit = await this.fetchPage(start, "GET");
     for (let step = 0; step < MAX_STEPS; step += 1) {
@@ -73,7 +71,7 @@ export class HttpCheckout implements Checkout {
   }
 
   async close(): Promise<void> {
-    this.cookies.clear();
+    return undefined;
   }
 
   private async fetchPage(
@@ -93,25 +91,18 @@ export class HttpCheckout implements Checkout {
     return { url: current, html: await response.text() };
   }
 
-  private async send(
+  private send(
     url: string,
     method: string,
     form?: URLSearchParams,
   ): Promise<Response> {
-    const host = new URL(url).host;
-    const response = await fetch(url, {
+    return fetch(url, {
       method,
       redirect: "manual",
       headers: DefinedFields({
-        Cookie: this.cookies.get(host),
         "Content-Type": form ? "application/x-www-form-urlencoded" : undefined,
       }),
       body: form?.toString(),
     });
-    const cookies = response.headers
-      .getSetCookie()
-      .map((cookie) => cookie.split(";")[0]);
-    if (cookies.length > 0) this.cookies.set(host, cookies.join("; "));
-    return response;
   }
 }

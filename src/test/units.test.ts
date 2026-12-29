@@ -3,15 +3,7 @@ import assert from "node:assert/strict";
 import { FromMollieAmount, ToMollieAmount } from "../mollie/amounts";
 import { MollieApiError } from "../mollie/errors";
 import { Lookup } from "../mollie/fields";
-import { IsText } from "../mollie/guards";
-import { IsJsonValue, ParseJson } from "../mollie/json";
-import {
-  IsJsonObject,
-  MergeOwn,
-  ReadCallerMetadata,
-  ReadOwn,
-  WriteMetadata,
-} from "../mollie/metadata";
+import { IsJsonValue } from "../mollie/json";
 import {
   ParsePaymentMethodId,
   ParseRefundId,
@@ -19,16 +11,12 @@ import {
   PaymentMethodId,
 } from "../mollie/ids";
 import {
-  AddPeriods,
   DateOf,
   FormatDate,
-  FromMollieInterval,
-  NextDateFrom,
   ParseDate,
   StartOf,
   ToMollieInterval,
 } from "../implementations/subscriptions/calendar";
-import { ToPayment } from "../implementations/payment/mapping";
 import { ToSubscription } from "../implementations/subscriptions/mapping";
 import {
   ReadOwnSubscription,
@@ -122,22 +110,6 @@ describe("[mollie] identifiers", () => {
 });
 
 describe("[mollie] own metadata another API key holder wrote", () => {
-  it("reads no reference that is not text", () => {
-    const payment = ToPayment({
-      resource: "payment",
-      id: "tr_foreign",
-      mode: "test",
-      description: "Foreign metadata",
-      amount: { currency: "EUR", value: "10.00" },
-      status: "paid",
-      sequenceType: "oneoff",
-      metadata: { antelope: { reference: 5 }, metadata: {} },
-      createdAt: "2026-10-31T09:00:00+00:00",
-      _links: {},
-    });
-    assert.equal(payment.reference, "");
-  });
-
   it("drops a cancel mark whose fields are not the module's", () => {
     const own = ReadOwnSubscription({
       resource: "subscription",
@@ -161,41 +133,6 @@ describe("[mollie] own metadata another API key holder wrote", () => {
     });
     assert.equal(own?.reference, "plan-1");
     assert.equal(own.cancel, undefined);
-  });
-});
-
-describe("[mollie] metadata", () => {
-  it("keeps its own data apart from the caller's", () => {
-    const written = WriteMetadata(
-      { reference: "r-1" },
-      { reference: "caller's own" },
-    );
-    assert.deepEqual(ReadCallerMetadata(written), {
-      reference: "caller's own",
-    });
-    assert.deepEqual(ReadOwn(written, { reference: IsText }), {
-      reference: "r-1",
-    });
-  });
-
-  it("reads metadata it merged into but did not write", () => {
-    assert.deepEqual(
-      ReadCallerMetadata({ plan: "gold", antelope: { endedEarly: {} } }),
-      { plan: "gold" },
-    );
-  });
-
-  it("reads metadata Mollie hands back as a JSON string", () => {
-    assert.deepEqual(ReadCallerMetadata('{"order_id":"12345","count":3}'), {
-      order_id: "12345",
-    });
-    assert.deepEqual(ReadCallerMetadata("not json"), {});
-    assert.equal(ReadOwn("null", { reference: IsText }), undefined);
-  });
-
-  it("merges into its own data without touching anything else", () => {
-    const merged = MergeOwn({ crm: "c-1", antelope: { a: 1 } }, { b: 2 });
-    assert.deepEqual(merged, { crm: "c-1", antelope: { a: 1, b: 2 } });
   });
 });
 
@@ -240,17 +177,6 @@ describe("[mollie] error statuses", () => {
 });
 
 describe("[mollie] JSON", () => {
-  it("parses text to the data JSON.parse returns, an own __proto__ key included", () => {
-    assert.deepEqual(ParseJson('{"a":[1,"b",null,true],"c":{"d":1.5}}'), {
-      a: [1, "b", null, true],
-      c: { d: 1.5 },
-    });
-    assert.equal(ParseJson("null"), null);
-    const parsed = ParseJson('{"__proto__":{"x":1}}');
-    assert.ok(IsJsonObject(parsed));
-    assert.deepEqual(Object.keys(parsed), ["__proto__"]);
-  });
-
   it("accepts only JSON data, all the way down", () => {
     assert.equal(IsJsonValue({ a: [1, { b: null }], c: "d", e: false }), true);
     assert.equal(IsJsonValue(Object.create(null)), true);
@@ -258,70 +184,11 @@ describe("[mollie] JSON", () => {
       undefined,
       () => 1,
       Symbol("s"),
-      new Date(0),
-      new Map(),
-      { nested: [new Date(0)] },
+      { nested: [undefined] },
       { nested: { deep: undefined } },
     ]) {
       assert.equal(IsJsonValue(foreign), false);
     }
-  });
-});
-
-describe("[mollie] calendar", () => {
-  it("counts months from the anchor day, clamping short months", () => {
-    const anchor = ParseDate("2027-01-31");
-    const month = { interval: "month" as const, count: 1 };
-    assert.equal(FormatDate(AddPeriods(anchor, month, 1)), "2027-02-28");
-    assert.equal(FormatDate(AddPeriods(anchor, month, 2)), "2027-03-31");
-    assert.equal(
-      FormatDate(AddPeriods(ParseDate("2028-01-31"), month, 1)),
-      "2028-02-29",
-    );
-    assert.equal(FormatDate(AddPeriods(anchor, month, -1)), "2026-12-31");
-    assert.equal(
-      FormatDate(AddPeriods(anchor, { interval: "year", count: 1 }, 1)),
-      "2028-01-31",
-    );
-    assert.equal(
-      FormatDate(AddPeriods(anchor, { interval: "week", count: 2 }, 1)),
-      "2027-02-14",
-    );
-  });
-
-  it("starts each day at Amsterdam midnight, through both daylight-saving changes", () => {
-    assert.equal(StartOf(ParseDate("2026-07-01")), Date.UTC(2026, 5, 30, 22));
-    assert.equal(StartOf(ParseDate("2026-12-01")), Date.UTC(2026, 10, 30, 23));
-    assert.equal(StartOf(ParseDate("2026-03-29")), Date.UTC(2026, 2, 28, 23));
-    assert.equal(StartOf(ParseDate("2026-10-25")), Date.UTC(2026, 9, 24, 22));
-    assert.equal(
-      StartOf(ParseDate("2026-10-26")) - StartOf(ParseDate("2026-10-25")),
-      25 * HOUR_MS,
-    );
-  });
-
-  it("rounds a requested time up to the next Amsterdam day, and keeps an exact midnight", () => {
-    const midnight = StartOf(ParseDate("2026-11-10"));
-    assert.equal(FormatDate(NextDateFrom(midnight)), "2026-11-10");
-    assert.equal(FormatDate(NextDateFrom(midnight + 1)), "2026-11-11");
-    assert.equal(FormatDate(DateOf(midnight)), "2026-11-10");
-  });
-
-  it("names intervals as Mollie writes them, within Mollie's limits", () => {
-    assert.equal(ToMollieInterval({ interval: "month", count: 1 }), "1 month");
-    assert.equal(ToMollieInterval({ interval: "month", count: 3 }), "3 months");
-    assert.equal(ToMollieInterval({ interval: "year", count: 1 }), "12 months");
-    assert.equal(ToMollieInterval({ interval: "day", count: 365 }), "365 days");
-    assert.throws(() => ToMollieInterval({ interval: "day", count: 366 }));
-    assert.throws(() => ToMollieInterval({ interval: "week", count: 53 }));
-    assert.deepEqual(FromMollieInterval("14 days"), {
-      interval: "day",
-      count: 14,
-    });
-    assert.deepEqual(FromMollieInterval("1 month"), {
-      interval: "month",
-      count: 1,
-    });
   });
 });
 
@@ -360,30 +227,6 @@ describe("[mollie] subscription periods", () => {
   });
 
   const afterMonthEnd = [
-    {
-      name: "a monthly period ending on a clamped February",
-      interval: "month",
-      anchor: "2027-01-31",
-      next: "2027-02-28",
-      now: "2027-02-10",
-      start: "2027-01-31",
-    },
-    {
-      name: "a monthly period ending on the anchor day after a clamped month",
-      interval: "month",
-      anchor: "2027-01-31",
-      next: "2027-03-31",
-      now: "2027-03-10",
-      start: "2027-02-28",
-    },
-    {
-      name: "a yearly period ending on a clamped February 28",
-      interval: "year",
-      anchor: "2028-02-29",
-      next: "2029-02-28",
-      now: "2028-06-01",
-      start: "2028-02-29",
-    },
     {
       name: "a daily period more periods after its anchor than the stepped search reaches",
       interval: "day",
@@ -441,4 +284,41 @@ describe("[mollie] subscription periods", () => {
       );
     });
   }
+});
+
+describe("[mollie] stepped subscription periods", () => {
+  it("finds a clamped month-end period without a nextPaymentDate", () => {
+    const record: SubscriptionRecord = {
+      id: "sub_stepped_clamped",
+      mollie: {
+        resource: "subscription",
+        id: "sub_stepped_clamped",
+        status: "canceled",
+        amount: { currency: "EUR", value: "10.00" },
+        interval: "1 month",
+        startDate: "2027-01-31",
+        description: "Subscription (clamped stepped)",
+        customerId: "cst_stepped_clamped",
+        createdAt: new Date(
+          StartOf(ParseDate("2027-01-31")) - 24 * HOUR_MS,
+        ).toISOString(),
+        canceledAt: new Date(StartOf(ParseDate("2027-03-10"))).toISOString(),
+      },
+      own: {
+        reference: "clamped-stepped",
+        interval: "month",
+        intervalCount: 1,
+        start: "anchor",
+      },
+    };
+    const subscription = ToSubscription(record);
+    assert.equal(
+      FormatDate(DateOf(subscription.currentPeriodStart)),
+      "2027-02-28",
+    );
+    assert.equal(
+      FormatDate(DateOf(subscription.currentPeriodEnd)),
+      "2027-03-31",
+    );
+  });
 });

@@ -17,6 +17,7 @@ import {
 } from "../implementations/subscriptions/calendar";
 import { ToSubscription } from "../implementations/subscriptions/mapping";
 import type { SubscriptionRecord } from "../implementations/subscriptions/records";
+import { HoldsProperty } from "./support/properties";
 import {
   AnyCountArb,
   DAY_MS,
@@ -314,17 +315,11 @@ const unitLimits = fc.property(
   },
 );
 
-function holds<Ts extends unknown[]>(
+const holds = <Ts extends unknown[]>(
   name: string,
   claim: string,
   property: fc.IProperty<Ts>,
-) {
-  it(`holds ${name}: ${claim}`, function () {
-    this.timeout(0);
-    const details = fc.check(property, PARAMETERS);
-    assert.ok(!details.failed, fc.defaultReportMessage(details));
-  });
-}
+) => HoldsProperty(name, claim, property, PARAMETERS);
 
 describe("[mollie] Europe/Amsterdam calendar properties", function () {
   this.timeout(SUITE_TIMEOUT_MS);

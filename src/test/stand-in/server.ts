@@ -15,8 +15,8 @@ import { StandInError } from "./responses";
 import * as customers from "./customers-api";
 import { DefinedFields, Lookup } from "../../mollie/fields";
 import * as subscriptions from "./subscriptions-api";
-import { ParseJson } from "../../mollie/json";
-import { IsJsonObject } from "../../mollie/metadata";
+import { IsObject } from "../../mollie/guards";
+import { IsJsonValue } from "../../mollie/json";
 import type { MollieCapture, MolliePayment } from "../../mollie/types";
 import { type PaymentHooks, Transition } from "./payments";
 import {
@@ -129,8 +129,8 @@ function isSingleHeader(value: string | string[] | undefined): value is string {
 
 function parseRequestBody(raw: string): payments.Request["body"] {
   if (!raw) return {};
-  const parsed = ParseJson(raw);
-  return IsJsonObject(parsed) ? parsed : {};
+  const parsed: unknown = JSON.parse(raw);
+  return IsJsonValue(parsed) && IsObject(parsed) ? parsed : {};
 }
 
 const METADATA_BYTES = 1024;

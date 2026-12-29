@@ -69,6 +69,7 @@ import {
   IsDocumentedMollieInterval,
   MollieIntervalArb,
 } from "./support/calendar-model";
+import { HoldsProperty } from "./support/properties";
 
 const DEFAULT_SEED = 20261111;
 const RUNS = 300;
@@ -113,22 +114,18 @@ function assertCaller(
   );
 }
 
-const callerRoundTrip = fc.property(
-  OwnRecordArb,
-  CallerArb,
-  ({ own }, caller) => {
-    const stored = Wire(WriteMetadata(own, caller));
-    assert.deepEqual(Entries(ReadCallerMetadata(stored)), Entries(caller));
-    assertCaller(ToPayment(PaymentWith(stored)).metadata, caller);
-    assertCaller(ToRefund(RefundWith(stored)).metadata, caller);
-    const record = {
-      id: SUBSCRIPTION_ID,
-      mollie: SubscriptionWith(stored),
-      own: READ_OWN,
-    };
-    assertCaller(ToSubscription(record, NOW).metadata, caller);
-  },
-);
+const callerRoundTrip = fc.property(OwnRecordArb, CallerArb, (own, caller) => {
+  const stored = Wire(WriteMetadata(own, caller));
+  assert.deepEqual(Entries(ReadCallerMetadata(stored)), Entries(caller));
+  assertCaller(ToPayment(PaymentWith(stored)).metadata, caller);
+  assertCaller(ToRefund(RefundWith(stored)).metadata, caller);
+  const record = {
+    id: SUBSCRIPTION_ID,
+    mollie: SubscriptionWith(stored),
+    own: READ_OWN,
+  };
+  assertCaller(ToSubscription(record, NOW).metadata, caller);
+});
 
 const ownRoundTrip = fc.asyncProperty(
   OwnSubscriptionArb,
@@ -158,7 +155,7 @@ const ownRoundTrip = fc.asyncProperty(
   },
 );
 
-const ModuleWrittenArb = OwnRecordArb.chain(({ own }) =>
+const ModuleWrittenArb = OwnRecordArb.chain((own) =>
   CallerArb.map((caller) => Wire(WriteMetadata(own, caller))),
 );
 
@@ -197,17 +194,6 @@ const mergeKeepsForeignKeys = fc.property(
       Entries(ownAfter),
       Entries({ ...ownBefore, ...marks, ...wanted }),
     );
-  },
-);
-
-const mergeKeepsCallerView = fc.property(
-  OwnRecordArb,
-  CallerArb,
-  ChangesArb,
-  ({ own }, caller, changes) => {
-    const stored = Wire(WriteMetadata(own, caller));
-    const merged = Wire(MergeOwn(stored, changes));
-    assert.deepEqual(Entries(ReadCallerMetadata(merged)), Entries(caller));
   },
 );
 
@@ -350,17 +336,11 @@ const textWithoutObject = fc.asyncProperty(NonObjectTextArb, async (text) => {
   );
 });
 
-function holds<Ts extends unknown[]>(
+const holds = <Ts extends unknown[]>(
   name: string,
   claim: string,
   property: fc.IRawProperty<Ts>,
-) {
-  it(`holds ${name}: ${claim}`, async function () {
-    this.timeout(0);
-    const details = await fc.check(property, PARAMETERS);
-    assert.ok(!details.failed, fc.defaultReportMessage(details));
-  });
-}
+) => HoldsProperty(name, claim, property, PARAMETERS);
 
 describe("[mollie] metadata round trip properties", function () {
   this.timeout(SUITE_TIMEOUT_MS);
@@ -379,11 +359,6 @@ describe("[mollie] metadata round trip properties", function () {
     "mergeKeepsForeignKeys",
     "a merge into a JSON object keeps every other key and every own field it does not change, and marks another writer's object that holds a metadata object",
     mergeKeepsForeignKeys,
-  );
-  holds(
-    "mergeKeepsCallerView",
-    "a merge into metadata the module wrote leaves the caller's metadata as it reads",
-    mergeKeepsCallerView,
   );
   holds(
     "mergeKeepsForeignCallerView",

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { IsJsonNumber, IsJsonString } from "../../mollie/metadata";
+import { IsCount, IsText } from "../../mollie/guards";
 
 import type {
   JsonObject,
@@ -133,12 +133,12 @@ function isText(value: JsonValue | undefined): value is string | number {
 
 /** The value when it is a JSON string, otherwise `undefined`. */
 export function TextOf(value: JsonValue | undefined): string | undefined {
-  return IsJsonString(value) ? value : undefined;
+  return IsText(value) ? value : undefined;
 }
 
 /** The value when it is a JSON number, otherwise `undefined`. */
 export function CountOf(value: JsonValue | undefined): number | undefined {
-  return IsJsonNumber(value) ? value : undefined;
+  return IsCount(value) ? value : undefined;
 }
 
 export function Text(value: JsonValue | undefined): string {

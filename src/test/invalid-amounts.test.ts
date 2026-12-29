@@ -12,36 +12,20 @@ import {
   InvalidSubscriptionRequestError,
 } from "@antelopejs/interface-subscriptions";
 
-import { CurrentHarness } from "./support/harness";
 import {
   Key,
   PaidPayment,
   Reference,
   Rejected,
   ReturnUrl,
-  SettledPayment,
   TEST_TIMEOUT,
 } from "./support/helpers";
+import { AuthorizedHold } from "./support/holds";
 import { NewPayer } from "./support/payers";
 import "./support/relay";
 
 const FRACTIONAL = { value: 10.5, currency: "EUR" };
 const UNKNOWN_CURRENCY = { value: 1050, currency: "EURO" };
-
-async function heldPayment(): Promise<string> {
-  const { id } = await CreatePayment(
-    {
-      amount: { value: 2500, currency: "EUR" },
-      reference: Reference(),
-      paymentMethod: CurrentHarness().chargeable,
-      offSession: true,
-      authorizeOnly: true,
-    },
-    Key(),
-  );
-  assert.equal((await SettledPayment(id)).status, "authorized");
-  return id;
-}
 
 const CALLS: [string, Amount, (amount: Amount) => Promise<{ id: string }>][] = [
   [
@@ -81,7 +65,7 @@ const CALLS: [string, Amount, (amount: Amount) => Promise<{ id: string }>][] = [
   [
     "CapturePayment",
     FRACTIONAL,
-    async (amount) => CapturePayment(await heldPayment(), Key(), amount),
+    async (amount) => CapturePayment(await AuthorizedHold(), Key(), amount),
   ],
 ];
 

@@ -4,6 +4,7 @@ import {
   CreatePayment,
   ListPaymentMethods,
 } from "@antelopejs/interface-payment";
+import type { SubscriptionRequest } from "@antelopejs/interface-subscriptions";
 
 import { DefinedFields } from "../../mollie/fields";
 import { Key, Reference, ReturnUrl, SettledPayment } from "./helpers";
@@ -36,6 +37,20 @@ async function SaveMethod(customer: string): Promise<string> {
   );
   assert.ok(saved, "the first payment must leave a mandate");
   return saved.id;
+}
+
+export function MonthlyRequest(
+  payer: Payer,
+  overrides: Partial<SubscriptionRequest> = {},
+): SubscriptionRequest {
+  return {
+    reference: Reference(),
+    customer: payer.customer,
+    paymentMethod: payer.paymentMethod,
+    amount: PERIOD,
+    interval: "month",
+    ...overrides,
+  };
 }
 
 export async function NewPayer(

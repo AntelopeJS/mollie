@@ -4,37 +4,17 @@ import {
   CancelSubscription,
   CreateSubscription,
   GetSubscription,
-  type SubscriptionRequest,
 } from "@antelopejs/interface-subscriptions";
 
-import { NewPayer, type Payer } from "./support/payers";
-import {
-  Key,
-  Reference,
-  RequireStandIn,
-  TEST_TIMEOUT,
-} from "./support/helpers";
+import { MonthlyRequest, NewPayer } from "./support/payers";
+import { Key, NewLatch, RequireStandIn, TEST_TIMEOUT } from "./support/helpers";
 import "./support/relay";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const PERIOD = { value: 1900, currency: "EUR" };
 const PARTNER_WAIT_MS = 500;
 
 type Send = () => Promise<Response>;
 type Gate = (method: string, url: URL, send: Send) => Promise<Response>;
-
-interface Latch {
-  promise: Promise<void>;
-  open: () => void;
-}
-
-function latch(): Latch {
-  let open = (): void => undefined;
-  const promise = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { promise, open };
-}
 
 function intercept(gate: Gate): () => void {
   const real = globalThis.fetch;
@@ -47,20 +27,6 @@ function intercept(gate: Gate): () => void {
   };
 }
 
-function request(
-  payer: Payer,
-  overrides: Partial<SubscriptionRequest> = {},
-): SubscriptionRequest {
-  return {
-    reference: Reference(),
-    customer: payer.customer,
-    paymentMethod: payer.paymentMethod,
-    amount: PERIOD,
-    interval: "month",
-    ...overrides,
-  };
-}
-
 describe("[mollie] concurrent early ends", function () {
   this.timeout(TEST_TIMEOUT);
 
@@ -70,16 +36,16 @@ describe("[mollie] concurrent early ends", function () {
 
   it("keeps both early ends when two now-cancellations of one customer's subscriptions overlap", async () => {
     const payer = await NewPayer();
-    const first = await CreateSubscription(request(payer), Key());
+    const first = await CreateSubscription(MonthlyRequest(payer), Key());
     const second = await CreateSubscription(
-      request(payer, { billingAnchor: Date.now() + 40 * DAY_MS }),
+      MonthlyRequest(payer, { billingAnchor: Date.now() + 40 * DAY_MS }),
       Key(),
     );
     await CancelSubscription(first.id, Key(), "period_end");
     await CancelSubscription(second.id, Key(), "period_end");
 
-    const partnerWriting = latch();
-    const firstReturned = latch();
+    const partnerWriting = NewLatch();
+    const firstReturned = NewLatch();
     let writes = 0;
     const restore = intercept(async (method, url, send) => {
       if (

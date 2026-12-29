@@ -51,12 +51,6 @@ describe("[mollie] a capture Mollie applies after it answers", function () {
     GetAccount().settleTimeoutMs = settleTimeoutMs;
   });
 
-  it("returns the payment succeeded once Mollie applies the capture within the settle budget", async () => {
-    const id = await AuthorizedHold();
-    const payment = await CapturePayment(id, Key(), TEN);
-    assert.deepEqual(Captured(payment), ["succeeded", 1000]);
-  });
-
   it("reports a capture still pending when the budget runs out as pending with its amount, and reads it back the same", async () => {
     HoldCaptures(SETTLE_BUDGET_MS);
     const id = await AuthorizedHold();

@@ -10,7 +10,7 @@ import {
 } from "@antelopejs/interface-subscriptions";
 
 import { CurrentHarness } from "./support/harness";
-import { NewPayer, type Payer } from "./support/payers";
+import { MonthlyRequest, NewPayer, type Payer } from "./support/payers";
 import { CancelSubscriptionRecord } from "./stand-in/customers-api";
 import { RenewSubscription } from "./stand-in/subscriptions-api";
 import {
@@ -21,8 +21,8 @@ import {
 import {
   Eventually,
   Key,
+  NewLatch,
   PrimaryAccount,
-  Reference,
   Rejected,
   RequireStandIn,
   StandIn,
@@ -34,15 +34,9 @@ import "./support/relay";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const PERIOD = { value: 1900, currency: "EUR" };
 const SUBSCRIPTION_PATH = /^\/v2\/customers\/[^/]+\/subscriptions\/[^/]+$/;
 
 type Breakage = () => Promise<() => void>;
-
-interface Latch {
-  opened: Promise<void>;
-  open: () => void;
-}
 
 /**
  * Holds the first call's `firstPayment` PATCH, and the replay's look for an
@@ -54,16 +48,6 @@ interface Race {
   releaseMark: () => void;
   releaseLookup: () => void;
   restore: () => void;
-}
-
-function request(payer: Payer): SubscriptionRequest {
-  return {
-    reference: Reference(),
-    customer: payer.customer,
-    paymentMethod: payer.paymentMethod,
-    amount: PERIOD,
-    interval: "month",
-  };
 }
 
 function mandateOf(payer: Payer): string {
@@ -97,17 +81,9 @@ const loseRefusedMarkAnswer: Breakage = async () => {
   };
 };
 
-function latch(): Latch {
-  let open = (): void => undefined;
-  const opened = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { opened, open };
-}
-
 function holdRace(customer: string): Race {
-  const mark = latch();
-  const lookup = latch();
+  const mark = NewLatch();
+  const lookup = NewLatch();
   const held = { mark: false, lookup: false };
   let lookups = 0;
   const real = globalThis.fetch;
@@ -120,7 +96,7 @@ function holdRace(customer: string): Race {
       (await sent.text()).includes('"firstPayment"');
     if (isMark && !held.mark) {
       held.mark = true;
-      await mark.opened;
+      await mark.promise;
     }
     if (
       sent.method === "GET" &&
@@ -129,7 +105,7 @@ function holdRace(customer: string): Race {
       lookups += 1;
       if (lookups === 2) {
         held.lookup = true;
-        await lookup.opened;
+        await lookup.promise;
       }
     }
     return real(input, init);
@@ -176,7 +152,7 @@ async function refuseHalfway(
   payer: Payer,
   breakage: Breakage,
 ): Promise<{ body: SubscriptionRequest; key: string }> {
-  const body = request(payer);
+  const body = MonthlyRequest(payer);
   const key = Key();
   PrimaryAccount().declinesAtCreation.add(mandateOf(payer));
   const restore = await breakage();
@@ -262,7 +238,7 @@ describe("[mollie] a period_end cancellation that failed before Mollie applied i
 
   it("neither dates nor explains an end that comes after that period", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(request(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     (await QuietStandIn()).faults.push({
       method: "DELETE",
       path: SUBSCRIPTION_PATH,
@@ -295,6 +271,34 @@ describe("[mollie] a period_end cancellation that failed before Mollie applied i
   });
 });
 
+function holdUntilTwo(method: string, path: string): () => void {
+  const pair = NewLatch();
+  let seen = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const sent = new Request(input, init);
+    if (sent.method === method && new URL(sent.url).pathname === path) {
+      seen += 1;
+      if (seen === 1) await pair.promise;
+      if (seen === 2) pair.open();
+    }
+    return real(input, init);
+  };
+  return () => {
+    pair.open();
+    globalThis.fetch = real;
+  };
+}
+
+function recurringCharges(customer: string): string[] {
+  return [...PrimaryAccount().payments.values()]
+    .filter(
+      (payment) =>
+        payment.customerId === customer && payment.sequenceType === "recurring",
+    )
+    .map((payment) => payment.id);
+}
+
 describe("[mollie] a replay racing the call it repeats", function () {
   this.timeout(TEST_TIMEOUT);
 
@@ -302,11 +306,48 @@ describe("[mollie] a replay racing the call it repeats", function () {
     RequireStandIn(this);
   });
 
+  it("creates at most one subscription when two calls under the same key post before either is listed", async () => {
+    const payer = await NewPayer();
+    const body = MonthlyRequest(payer);
+    const key = Key();
+    const restore = holdUntilTwo(
+      "POST",
+      `/v2/customers/${payer.customer}/subscriptions`,
+    );
+    try {
+      const [first, second] = await Promise.all([
+        CreateSubscription(body, key),
+        CreateSubscription(body, key),
+      ]);
+      assert.equal(second.id, first.id);
+      assert.deepEqual(atMollie(payer.customer, "active"), [first.id]);
+    } finally {
+      restore();
+    }
+  });
+
+  it("charges the first period once when two calls under the same key post before either charge is listed", async () => {
+    const payer = await NewPayer();
+    const body = MonthlyRequest(payer);
+    const key = Key();
+    const restore = holdUntilTwo("POST", "/v2/payments");
+    try {
+      const [first, second] = await Promise.all([
+        CreateSubscription(body, key),
+        CreateSubscription(body, key),
+      ]);
+      assert.equal(second.id, first.id);
+      assert.equal(recurringCharges(payer.customer).length, 1);
+    } finally {
+      restore();
+    }
+  });
+
   it("returns, lists and keeps billing the subscription the first call returned when its first charge fails between the two calls' reads", async () => {
     const payer = await NewPayer();
     CurrentHarness().policy.decliningMandates.add(mandateOf(payer));
     const race = holdRace(payer.customer);
-    const body = request(payer);
+    const body = MonthlyRequest(payer);
     const key = Key();
     try {
       const creating = CreateSubscription(body, key);

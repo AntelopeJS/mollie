@@ -33,7 +33,6 @@ import {
   RecordOf,
 } from "../../mollie/guards";
 import {
-  FitsMetadataLimit,
   MergeOwn,
   MetadataRoom,
   type OwnFields,
@@ -73,13 +72,6 @@ export interface EarlyEnd {
 
 type StoredEarlyEnd = [number, string];
 
-/** An early end as the first release stored it: the cancellation key itself, not its hash. */
-interface FirstReleaseEarlyEnd {
-  endedAt: number;
-  endsAt: number;
-  key: string;
-}
-
 interface OwnCustomer {
   endedEarly: Record<string, JsonValue>;
 }
@@ -108,15 +100,6 @@ const isStoredEarlyEnd: Guard<StoredEarlyEnd> = (
   value.length === 2 &&
   IsCount(value[0]) &&
   IsText(value[1]);
-
-const FIRST_RELEASE_FIELDS = 3;
-
-const isFirstReleaseEarlyEnd: Guard<FirstReleaseEarlyEnd> =
-  ObjectWith<FirstReleaseEarlyEnd>({
-    endedAt: IsCount,
-    endsAt: IsCount,
-    key: IsText,
-  });
 
 const OWN_CUSTOMER: OwnFields<OwnCustomer> = {
   endedEarly: RecordOf(IsJsonValue),
@@ -243,23 +226,21 @@ export function SubscriptionPath(customerId: string, id: string): string {
   return `/customers/${customerId}/subscriptions/${id}`;
 }
 
-async function FetchSubscription(
+export async function FetchSubscription(
   account: Account,
   customerId: string,
   subscriptionId: string,
 ): Promise<MollieSubscription> {
-  return TranslatingSubscription(`${customerId}:${subscriptionId}`, () =>
-    account.client.request(
-      {
-        method: "GET",
-        path: SubscriptionPath(customerId, subscriptionId),
-      },
-      IsMollieSubscription,
-    ),
+  return account.client.request(
+    {
+      method: "GET",
+      path: SubscriptionPath(customerId, subscriptionId),
+    },
+    IsMollieSubscription,
   );
 }
 
-async function readPayment(
+export async function FetchPayment(
   account: Account,
   id: string,
 ): Promise<MolliePayment> {
@@ -288,7 +269,7 @@ async function latestPayment(
   const newest = spawned._embedded?.payments?.[0];
   if (newest) return newest;
   const first = own.firstPayment ?? own.refused;
-  return first ? readPayment(account, first) : undefined;
+  return first ? FetchPayment(account, first) : undefined;
 }
 
 async function readCustomer(
@@ -309,17 +290,9 @@ function endedEarly(customer: MollieCustomer): Record<string, JsonValue> {
 }
 
 function toEarlyEnd(stored: JsonValue | undefined): EarlyEnd | undefined {
-  if (isStoredEarlyEnd(stored)) {
-    const [endedAt, keyHash] = stored;
-    return { endedAt, keyHash };
-  }
-  const isFirstRelease =
-    isFirstReleaseEarlyEnd(stored) &&
-    Object.keys(stored).length === FIRST_RELEASE_FIELDS;
-  if (isFirstRelease) {
-    return { endedAt: stored.endedAt, keyHash: KeyHash(stored.key) };
-  }
-  return undefined;
+  if (!isStoredEarlyEnd(stored)) return undefined;
+  const [endedAt, keyHash] = stored;
+  return { endedAt, keyHash };
 }
 
 async function earlyEndOf(
@@ -384,7 +357,7 @@ export async function RecordEarlyEnd(
       [record.mollie.id]: [earlyEnd.endedAt, earlyEnd.keyHash],
     };
     const metadata = MergeOwn(customer.metadata, { endedEarly: merged });
-    if (!FitsMetadataLimit(metadata)) {
+    if (MetadataRoom(metadata) < 0) {
       throw new SubscriptionError(
         `There is no room to record the early end of subscription ${record.mollie.id} in the metadata of customer ${customer.id}: Mollie keeps about 1 kB of metadata per customer, and the customer's own metadata and the early ends already recorded fill it`,
       );
@@ -423,11 +396,12 @@ export async function LoadRecord(
 ): Promise<SubscriptionRecord> {
   const parsed = ParseSubscriptionId(id);
   if (!parsed) throw new SubscriptionNotFoundError(id);
-  const mollie =
-    fetched ?? (await FetchSubscription(account, parsed.parent, parsed.child));
-  const own = ShownSubscription(mollie);
-  if (!own) throw new SubscriptionNotFoundError(id);
-  return TranslatingSubscription(id, () =>
-    CompleteRecord(account, id, mollie, own),
-  );
+  return TranslatingSubscription(id, async () => {
+    const mollie =
+      fetched ??
+      (await FetchSubscription(account, parsed.parent, parsed.child));
+    const own = ShownSubscription(mollie);
+    if (!own) throw new SubscriptionNotFoundError(id);
+    return CompleteRecord(account, id, mollie, own);
+  });
 }

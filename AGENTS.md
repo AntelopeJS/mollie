@@ -18,6 +18,11 @@ The AntelopeJS Mollie module, published as `@antelopejs/mollie`. It implements `
 - `pnpm test` builds `dist`, then runs `ajs module test .` (`ajs` comes from the `@antelopejs/core` devDependency). `src/test/antelope.test.ts` starts the stand-in and runs the compiled suites in `dist/test`: the interface conformance suites and this module's own tests. The conformance tests Mollie cannot pass are reported pending by name; `docs/5.testing.md` lists them.
 - With `MOLLIE_API_KEY` unset, `pnpm run checks` runs the suites against the stand-in. To run them against Mollie's test mode, set `MOLLIE_API_KEY` to a `test_…` key, and `MOLLIE_SECOND_API_KEY` to a second test account for the multi-account tests, then run `pnpm test`. The suite refuses `live_…` keys.
 - Every behaviour the stand-in models is listed with its source in `src/test/stand-in/SOURCES.md`. Update it when you change the stand-in.
+- `calendar.properties.test.ts` (default seed `20261112`) and `metadata.properties.test.ts` / `metadata-corpus.test.ts` (default seed `20261111`) run under `pnpm test`. Set `FC_SEED` to replay a failing seed with the generators and pinned `fast-check` version unchanged.
+- Never edit the `metadata` of an existing fixture in `src/test/fixtures/metadata-corpus-*.json`. When a writer stores a new format, add a fixture with `since` set to that change and `until` on the replaced fixture.
+- Property-test bounds and exclusions:
+  - Calendar: EU 1996 DST rule only (years 1996–2100, up to 40 periods from anchor); assumes Mollie restores the anchor day after a clamped month; does not cover private `creation.ts` schedule choices, non-`Europe/Amsterdam` zones, or Node without full ICU.
+  - Metadata: checks UTF-8 JSON byte length against 1,024 without observing Mollie's own handling of NUL/surrogates or truncation; cancellation keys >64 bytes, the 10-byte reserve margin beyond observed id/end lengths, the 1-byte joint edge at 1,025, `CreateCheckoutSession` (not driven by `corpusCoversWriters`), >22 early ends on one customer, and references + keys over 217 bytes combined are outside the properties.
 
 ## Shipped files
 

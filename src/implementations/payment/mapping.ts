@@ -30,12 +30,10 @@ import type {
 
 interface OwnPaymentData {
   reference: string;
-  subscription: string;
 }
 
 const OWN_PAYMENT: OwnFields<OwnPaymentData> = {
   reference: IsText,
-  subscription: IsText,
 };
 
 const CHECKOUT_LINK = "checkout";
@@ -96,13 +94,9 @@ const CARD_NUMBER_TAIL = 4;
 const EXPIRY_DATE = /^(\d{4})-(\d{2})/;
 const BASE = 10;
 
-export function ToEpochMillis(isoTime: string): number {
-  return Date.parse(isoTime);
-}
-
 export function CheckoutUrl(payment: MolliePayment): string | undefined {
   return payment.status === "open"
-    ? (payment._links[CHECKOUT_LINK]?.href ?? undefined)
+    ? payment._links[CHECKOUT_LINK]?.href
     : undefined;
 }
 
@@ -132,7 +126,7 @@ export function ToPaymentStatus(
     return "requires_action";
   }
   if (inFlight(payment, capture)) return "pending";
-  return STATUS_BY_MOLLIE[payment.status] ?? "pending";
+  return STATUS_BY_MOLLIE[payment.status];
 }
 
 function toFailure(payment: MolliePayment): PaymentFailure {
@@ -232,7 +226,7 @@ export function ToPayment(
     amountRefunded: refundedAmount(payment, refunds),
     status,
     reference: ReadOwn(payment.metadata, OWN_PAYMENT)?.reference ?? "",
-    createdAt: ToEpochMillis(payment.createdAt),
+    createdAt: Date.parse(payment.createdAt),
     ...DefinedFields({
       customer: payment.customerId ?? undefined,
       paymentMethod,
@@ -252,13 +246,13 @@ function refundFailure(refund: MollieRefund): PaymentFailure {
 }
 
 export function ToRefund(refund: MollieRefund): Refund {
-  const status = REFUND_STATUS_BY_MOLLIE[refund.status] ?? "pending";
+  const status = REFUND_STATUS_BY_MOLLIE[refund.status];
   return {
     id: RefundId(refund.paymentId, refund.id),
     payment: refund.paymentId,
     amount: FromMollieAmount(refund.amount),
     status,
-    createdAt: ToEpochMillis(refund.createdAt),
+    createdAt: Date.parse(refund.createdAt),
     ...DefinedFields({
       failure: status === "failed" ? refundFailure(refund) : undefined,
       metadata: NonEmpty(ReadCallerMetadata(refund.metadata)),
@@ -287,9 +281,9 @@ export function ToPaymentMethod(
   const card = toCard(mandate);
   return {
     id: PaymentMethodId(customerId, mandate.id),
-    type: METHOD_TYPE_BY_MANDATE[mandate.method] ?? "other",
+    type: METHOD_TYPE_BY_MANDATE[mandate.method],
     customer: customerId,
-    createdAt: ToEpochMillis(mandate.createdAt),
+    createdAt: Date.parse(mandate.createdAt),
     ...DefinedFields({ card }),
   };
 }

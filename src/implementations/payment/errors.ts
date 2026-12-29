@@ -11,17 +11,8 @@ import { MollieApiError } from "../../mollie/errors";
 
 export type Entity = CustomerEntity | PaymentEntity;
 
-const CUSTOMER_ENTITIES: ReadonlySet<Entity> = new Set<CustomerEntity>([
-  "customer",
-  "payment method",
-]);
-
-function isCustomerEntity(entity: Entity): entity is CustomerEntity {
-  return CUSTOMER_ENTITIES.has(entity);
-}
-
 export function NotFound(id: string, entity: Entity, code?: string): Error {
-  if (isCustomerEntity(entity)) {
+  if (entity === "customer" || entity === "payment method") {
     return new CustomerNotFoundError(id, entity, code);
   }
   return new PaymentNotFoundError(id, entity, code);
