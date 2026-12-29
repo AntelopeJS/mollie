@@ -12,6 +12,7 @@ import {
   PaymentOf,
   ReadAmount,
   RefundsLink,
+  Transition,
   zero,
 } from "./payments";
 import {
@@ -107,11 +108,7 @@ export function CancelPayment(request: Request): StandInResponse {
   if (payment.status !== "open" || !payment.isCancelable) {
     throw Unprocessable("The payment cannot be canceled");
   }
-  payment.status = "canceled";
-  payment.canceledAt = NowIso();
-  payment.isCancelable = undefined;
-  payment._links = { self: payment._links.self };
-  request.hooks.notify(request.account, payment);
+  Transition(request.account, request.hooks, payment, "canceled");
   return Ok(payment);
 }
 

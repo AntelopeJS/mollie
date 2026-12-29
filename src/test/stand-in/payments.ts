@@ -1,6 +1,6 @@
 import { DefinedFields, Lookup } from "../../mollie/fields";
 import { CustomerGone, NotFound, Unprocessable } from "./responses";
-import { IsJsonObject, IsJsonString } from "../../mollie/metadata";
+import { IsObject, IsText } from "../../mollie/guards";
 import { type Account, IsoIn, NewId, NowIso, Text, TextOf } from "./state";
 import type {
   JsonObject,
@@ -65,7 +65,7 @@ export function ReadAmount(
   value: JsonValue | undefined,
   field: string,
 ): MollieAmount {
-  const amount = IsJsonObject(value) ? value : undefined;
+  const amount = IsObject(value) ? value : undefined;
   const currency = TextOf(amount?.currency);
   const units = TextOf(amount?.value);
   const decimals = ZERO_DECIMALS.has(currency ?? "") ? 0 : 2;
@@ -210,7 +210,7 @@ function draftOf(account: Omit<Account, "requests">, body: Body): Draft {
       "customerId",
     );
   }
-  if (!IsJsonString(body.redirectUrl)) {
+  if (!IsText(body.redirectUrl)) {
     throw Unprocessable("The redirect URL is missing", "redirectUrl");
   }
   if (
@@ -228,7 +228,7 @@ export function CreatePaymentRecord(
   body: Body,
 ): MolliePayment {
   const amount = ReadAmount(body.amount, "amount");
-  if (!IsJsonString(body.description)) {
+  if (!IsText(body.description)) {
     throw Unprocessable("The description is missing", "description");
   }
   AssertWebhookUrl(body.webhookUrl);
@@ -387,9 +387,7 @@ export function Transition(
   payment: MolliePayment,
   status: MolliePaymentStatus,
 ): void {
-  const apply = Object.hasOwn(TRANSITIONS, status)
-    ? TRANSITIONS[status]
-    : undefined;
+  const apply = TRANSITIONS[status];
   if (payment.status !== "open" || !apply) {
     throw Unprocessable(
       `The payment cannot go from ${payment.status} to ${status}`,

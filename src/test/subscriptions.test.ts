@@ -15,13 +15,12 @@ import {
   type Subscription,
   SubscriptionNotFoundError,
   SubscriptionPaymentError,
-  type SubscriptionRequest,
 } from "@antelopejs/interface-subscriptions";
 
-import { IsText } from "../mollie/guards";
-import { IsJsonObject, ReadOwn } from "../mollie/metadata";
+import { IsObject, IsText } from "../mollie/guards";
+import { ReadOwn } from "../mollie/metadata";
 import { CurrentHarness } from "./support/harness";
-import { NewPayer, type Payer } from "./support/payers";
+import { MonthlyRequest, NewPayer } from "./support/payers";
 import { RenewSubscription } from "./stand-in/subscriptions-api";
 import { CancelSubscriptionRecord } from "./stand-in/customers-api";
 import type { MolliePayment, MollieSubscription } from "../mollie/types";
@@ -34,7 +33,6 @@ import {
 import {
   Key,
   PrimaryAccount,
-  Reference,
   Rejected,
   RequireStandIn,
   SettledPayment,
@@ -47,21 +45,6 @@ import "./support/relay";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const PERIOD = { value: 1900, currency: "EUR" };
-
-function request(
-  payer: Payer,
-  overrides: Partial<SubscriptionRequest> = {},
-): SubscriptionRequest {
-  return {
-    reference: Reference(),
-    customer: payer.customer,
-    paymentMethod: payer.paymentMethod,
-    amount: PERIOD,
-    interval: "month",
-    ...overrides,
-  };
-}
 
 function atMollie(subscription: Subscription): MollieSubscription {
   const { child } = ParseSubscriptionId(subscription.id) ?? { child: "" };
@@ -90,7 +73,7 @@ describe("[mollie] subscription schedule", function () {
     const payer = await NewPayer();
     const requested = Date.now() + 3 * DAY_MS + 5 * HOUR_MS;
     const subscription = await CreateSubscription(
-      request(payer, { trialEnd: requested }),
+      MonthlyRequest(payer, { trialEnd: requested }),
       Key(),
     );
 
@@ -111,7 +94,7 @@ describe("[mollie] subscription schedule", function () {
     const payer = await NewPayer();
     const anchor = Date.now() + 2 * DAY_MS + HOUR_MS;
     const subscription = await CreateSubscription(
-      request(payer, { billingAnchor: anchor }),
+      MonthlyRequest(payer, { billingAnchor: anchor }),
       Key(),
     );
     assert.equal(subscription.status, "active");
@@ -123,7 +106,7 @@ describe("[mollie] subscription schedule", function () {
   it("bills a year as twelve months and reads it back as a year", async () => {
     const payer = await NewPayer();
     const subscription = await CreateSubscription(
-      request(payer, { interval: "year" }),
+      MonthlyRequest(payer, { interval: "year" }),
       Key(),
     );
     assert.equal(atMollie(subscription).interval, "12 months");
@@ -139,7 +122,7 @@ describe("[mollie] subscription schedule", function () {
       { interval: "month" as const, intervalCount: 13 },
     ]) {
       await assert.rejects(
-        () => CreateSubscription(request(payer, overrides), Key()),
+        () => CreateSubscription(MonthlyRequest(payer, overrides), Key()),
         InvalidSubscriptionRequestError,
       );
     }
@@ -148,7 +131,7 @@ describe("[mollie] subscription schedule", function () {
 
   it("lets a period run out, and reports it ended at the period end afterwards", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(request(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     await CancelSubscription(subscription.id, Key(), "period_end");
 
     const after = await Within(
@@ -163,9 +146,9 @@ describe("[mollie] subscription schedule", function () {
 
   it("keeps an early end after another subscription of the customer ends early later", async () => {
     const payer = await NewPayer();
-    const first = await CreateSubscription(request(payer), Key());
+    const first = await CreateSubscription(MonthlyRequest(payer), Key());
     const second = await CreateSubscription(
-      request(payer, { billingAnchor: Date.now() + 40 * DAY_MS }),
+      MonthlyRequest(payer, { billingAnchor: Date.now() + 40 * DAY_MS }),
       Key(),
     );
     await CancelSubscription(first.id, Key(), "period_end");
@@ -187,7 +170,7 @@ describe("[mollie] subscription schedule", function () {
       path: `/customers/${payer.customer}`,
       body: { metadata: { crm: "c-9" } },
     });
-    const subscription = await CreateSubscription(request(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     await CancelSubscription(subscription.id, Key(), "period_end");
     await CancelSubscription(subscription.id, Key(), "now");
     assert.deepEqual((await GetCustomer(payer.customer)).metadata, {
@@ -197,7 +180,7 @@ describe("[mollie] subscription schedule", function () {
 
   it("keeps an early end on later reads, and the customer's own metadata intact", async () => {
     const payer = await NewPayer({ crm: "c-77" });
-    const subscription = await CreateSubscription(request(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     await CancelSubscription(subscription.id, Key(), "period_end");
     await CancelSubscription(subscription.id, Key(), "now");
 
@@ -224,14 +207,14 @@ describe("[mollie] early ends under the module's metadata key", function () {
       path: `/customers/${payer.customer}`,
       body: { metadata: { antelope: { endedEarly: { sub_other: "x" } } } },
     });
-    const subscription = await CreateSubscription(request(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     await CancelSubscription(subscription.id, Key(), "period_end");
     await CancelSubscription(subscription.id, Key(), "now");
 
     const stored = PrimaryAccount().customers.get(payer.customer)?.metadata;
-    const own = IsJsonObject(stored) ? stored.antelope : undefined;
-    const ended = IsJsonObject(own) ? own.endedEarly : undefined;
-    assert.ok(IsJsonObject(ended), "the early ends stay a map");
+    const own = IsObject(stored) ? stored.antelope : undefined;
+    const ended = IsObject(own) ? own.endedEarly : undefined;
+    assert.ok(IsObject(ended), "the early ends stay a map");
     assert.equal(ended.sub_other, "x");
     assert.equal(
       Object.keys(ended).length,
@@ -251,7 +234,7 @@ describe("[mollie] subscription creation", function () {
   it("replays a creation after Mollie has forgotten the idempotency key", async () => {
     const payer = await NewPayer();
     const key = Key();
-    const body = request(payer);
+    const body = MonthlyRequest(payer);
     const first = await CreateSubscription(body, key);
     const replay = await Within(2 * HOUR_MS, () =>
       CreateSubscription(body, key),
@@ -267,11 +250,11 @@ describe("[mollie] subscription creation", function () {
   it("charges the first period once, even when the record of the charge was lost and Mollie forgot the key", async () => {
     const payer = await NewPayer();
     const key = Key();
-    const body = request(payer);
+    const body = MonthlyRequest(payer);
     const first = await CreateSubscription(body, key);
     const mollie = atMollie(first);
     const metadata = mollie.metadata;
-    assert.ok(IsJsonObject(metadata) && IsJsonObject(metadata.antelope));
+    assert.ok(IsObject(metadata) && IsObject(metadata.antelope));
     const own = { ...metadata.antelope };
     delete own.firstPayment;
     mollie.metadata = { ...metadata, antelope: own };
@@ -295,7 +278,7 @@ describe("[mollie] subscription creation", function () {
     };
     PrimaryAccount().declinesAtCreation.add(child);
     const key = Key();
-    const body = request(payer);
+    const body = MonthlyRequest(payer);
     const first = await Rejected(
       CreateSubscription(body, key),
       SubscriptionPaymentError,
@@ -324,7 +307,7 @@ describe("[mollie] subscription creation", function () {
       status: 503,
     });
     const key = Key();
-    const body = request(payer);
+    const body = MonthlyRequest(payer);
     await assert.rejects(CreateSubscription(body, key));
 
     const replay = await Rejected(
@@ -351,7 +334,7 @@ describe("[mollie] renewals Mollie fires", function () {
   it("reports a renewal under the subscription's reference and metadata, which Mollie forwards", async () => {
     const payer = await NewPayer();
     const subscription = await CreateSubscription(
-      request(payer, { metadata: { plan: "gold" } }),
+      MonthlyRequest(payer, { metadata: { plan: "gold" } }),
       Key(),
     );
     const renewal = renew(subscription);
@@ -365,7 +348,7 @@ describe("[mollie] renewals Mollie fires", function () {
 
   it("reports a renewal as the subscription's latest payment", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(request(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     const renewal = renew(subscription);
 
     const settled = await SettledPayment(renewal.id);
@@ -377,7 +360,7 @@ describe("[mollie] renewals Mollie fires", function () {
 
   it("goes past_due when a renewal fails, and back to active when the next one is paid", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(request(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     await SettledPayment(subscription.latestPayment ?? "");
     const { child } = ParsePaymentMethodId(payer.paymentMethod) ?? {
       child: "",
@@ -397,7 +380,7 @@ describe("[mollie] renewals Mollie fires", function () {
 
   it("ends for payment_failed when Mollie gives up, without a request from anyone", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(request(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     const { child } = ParsePaymentMethodId(payer.paymentMethod) ?? {
       child: "",
     };
@@ -416,7 +399,7 @@ describe("[mollie] renewals Mollie fires", function () {
 
   it("ends when its mandate is revoked, as Mollie documents", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(request(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     await DetachPaymentMethod(payer.paymentMethod, Key());
     const read = await GetSubscription(subscription.id);
     assert.equal(read.status, "canceled");

@@ -35,8 +35,6 @@ import {
   type SubscriptionRecord,
 } from "./records";
 
-const SUBSCRIPTION_PAGE = "?limit=250";
-
 export async function GetSubscription(
   id: string,
   provider?: string,
@@ -50,7 +48,7 @@ async function listed(
 ): Promise<MollieSubscription[]> {
   try {
     return await account.client.list(
-      `/customers/${customer}/subscriptions${SUBSCRIPTION_PAGE}`,
+      `/customers/${customer}/subscriptions`,
       "subscriptions",
       IsMollieSubscription,
     );

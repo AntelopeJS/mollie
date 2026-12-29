@@ -11,10 +11,10 @@ import { ReadCallerMetadata } from "../../mollie/metadata";
 import type { MolliePaymentStatus } from "../../mollie/types";
 import {
   AddPeriods,
-  PeriodStartBefore,
   DateOf,
   ParseDate,
   type Period,
+  PeriodIndexBefore,
   StartOf,
 } from "./calendar";
 
@@ -31,7 +31,6 @@ interface Ending {
 
 const ENDED_AT_MOLLIE = new Set(["canceled", "completed"]);
 const UNPAID = new Set<MolliePaymentStatus>(["canceled", "expired", "failed"]);
-const PERIOD_SEARCH_LIMIT = 10_000;
 
 function periodOf(record: SubscriptionRecord): Period {
   return { interval: record.own.interval, count: record.own.intervalCount };
@@ -47,13 +46,7 @@ function firstPeriodStart(record: SubscriptionRecord): number {
 function steppedBounds(record: SubscriptionRecord, instant: number): Bounds {
   const anchor = ParseDate(record.mollie.startDate);
   const period = periodOf(record);
-  let index = 0;
-  while (
-    index < PERIOD_SEARCH_LIMIT &&
-    StartOf(AddPeriods(anchor, period, index + 1)) <= instant
-  ) {
-    index += 1;
-  }
+  const index = PeriodIndexBefore(anchor, period, instant + 1);
   return {
     start: StartOf(AddPeriods(anchor, period, index)),
     end: StartOf(AddPeriods(anchor, period, index + 1)),
@@ -65,8 +58,11 @@ function endingBefore(record: SubscriptionRecord, end: number): Bounds {
   if (end <= StartOf(anchor)) {
     return { start: firstPeriodStart(record), end };
   }
+  const period = periodOf(record);
   return {
-    start: StartOf(PeriodStartBefore(anchor, periodOf(record), end)),
+    start: StartOf(
+      AddPeriods(anchor, period, PeriodIndexBefore(anchor, period, end)),
+    ),
     end,
   };
 }

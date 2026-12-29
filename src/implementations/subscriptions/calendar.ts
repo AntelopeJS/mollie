@@ -4,6 +4,8 @@ import {
   type SubscriptionInterval,
 } from "@antelopejs/interface-subscriptions";
 
+import { OneOf } from "../../mollie/guards";
+
 const MOLLIE_TIME_ZONE = "Europe/Amsterdam";
 
 export interface CalendarDate {
@@ -82,8 +84,7 @@ export function DateOf(instant: number): CalendarDate {
 
 export function StartOf(date: CalendarDate): number {
   const utcMidnight = Date.UTC(date.year, date.month - 1, date.day);
-  const guess = utcMidnight - offsetAt(utcMidnight);
-  return utcMidnight - offsetAt(guess);
+  return utcMidnight - offsetAt(utcMidnight);
 }
 
 export function FormatDate(date: CalendarDate): string {
@@ -117,15 +118,11 @@ function addDays(date: CalendarDate, days: number): CalendarDate {
   };
 }
 
-function addMonths(
-  date: CalendarDate,
-  months: number,
-  anchorDay: number,
-): CalendarDate {
+function addMonths(date: CalendarDate, months: number): CalendarDate {
   const index = date.year * MONTHS_PER_YEAR + (date.month - 1) + months;
   const year = Math.floor(index / MONTHS_PER_YEAR);
   const month = (index % MONTHS_PER_YEAR) + 1;
-  return { year, month, day: Math.min(anchorDay, daysInMonth(year, month)) };
+  return { year, month, day: Math.min(date.day, daysInMonth(year, month)) };
 }
 
 /**
@@ -141,26 +138,18 @@ export function IsBillablePeriod(period: Period): boolean {
   );
 }
 
-/**
- * The schedule date `times` periods after `anchor`. Throws a `RangeError` for
- * a count that is not a whole number of at least one, which no schedule has.
- */
+/** The schedule date `times` periods after `anchor`. */
 export function AddPeriods(
   anchor: CalendarDate,
   period: Period,
   times: number,
 ): CalendarDate {
-  if (!Number.isInteger(period.count) || period.count < 1) {
-    throw new RangeError(
-      `An interval count is a whole number of at least 1, not ${period.count}`,
-    );
-  }
   const total = period.count * times;
   const unitsByInterval: Record<SubscriptionInterval, () => CalendarDate> = {
     day: () => addDays(anchor, total),
     week: () => addDays(anchor, total * DAYS_PER_WEEK),
-    month: () => addMonths(anchor, total, anchor.day),
-    year: () => addMonths(anchor, total * MONTHS_PER_YEAR, anchor.day),
+    month: () => addMonths(anchor, total),
+    year: () => addMonths(anchor, total * MONTHS_PER_YEAR),
   };
   return unitsByInterval[period.interval]();
 }
@@ -188,17 +177,17 @@ function unitsBetween(
 }
 
 /**
- * The last schedule date that starts strictly before `end`, counted from
- * `anchor`, so a month or year period keeps the anchor's day after a clamped
- * month end. Constant time, whatever the number of periods since the anchor:
- * the index is estimated from the elapsed days or months, then corrected
- * against the schedule's own dates.
+ * The index of the last schedule date that starts strictly before `end`,
+ * counted from `anchor`, so a month or year period keeps the anchor's day
+ * after a clamped month end. Constant time, whatever the number of periods
+ * since the anchor: the index is estimated from the elapsed days or months,
+ * then corrected against the schedule's own dates.
  */
-export function PeriodStartBefore(
+export function PeriodIndexBefore(
   anchor: CalendarDate,
   period: Period,
   end: number,
-): CalendarDate {
+): number {
   const elapsed = unitsBetween(anchor, DateOf(end), period.interval);
   let index = Math.max(0, Math.floor(elapsed / period.count));
   while (index > 0 && StartOf(AddPeriods(anchor, period, index)) >= end) {
@@ -207,7 +196,7 @@ export function PeriodStartBefore(
   while (StartOf(AddPeriods(anchor, period, index + 1)) < end) {
     index += 1;
   }
-  return AddPeriods(anchor, period, index);
+  return index;
 }
 
 export function NextDateFrom(instant: number): CalendarDate {
@@ -226,11 +215,7 @@ export function ToMollieInterval(period: Period): string {
   return `${amount} ${amount === 1 ? unit.singular : unit.plural}`;
 }
 
-function isSubscriptionInterval(
-  value: string | undefined,
-): value is SubscriptionInterval {
-  return SUBSCRIPTION_INTERVALS.some((interval) => interval === value);
-}
+const isSubscriptionInterval = OneOf(SUBSCRIPTION_INTERVALS);
 
 /**
  * The period Mollie bills as `interval`: `n days` as `day` × n, `n weeks` as

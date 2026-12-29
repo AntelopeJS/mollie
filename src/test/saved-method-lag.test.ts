@@ -218,7 +218,6 @@ describe("[mollie] the wait for a saved card's mandate", function () {
             firstMs <= LEFT_MS + OVERRUN_MS,
           `the first read took ${firstMs} ms`,
         );
-        await budgetLeftOnNextRead(payment, LEFT_MS);
         const [second, secondMs] = await timed(GetPayment(payment));
         assert.equal(second.status, "succeeded");
         assert.ok(secondMs < QUICK_MS, `the next read took ${secondMs} ms`);

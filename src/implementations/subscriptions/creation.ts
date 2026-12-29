@@ -21,13 +21,8 @@ import { ToMollieAmount } from "../../mollie/amounts";
 import { IsChargeableOffSession, ToPayment } from "../payment/mapping";
 import { ParsePaymentMethodId, SubscriptionId } from "../../mollie/ids";
 import { SubscriptionAccount, TranslatingSubscription } from "./errors";
-import { IsText } from "../../mollie/guards";
-import {
-  MergeOwn,
-  type OwnFields,
-  ReadOwn,
-  WriteMetadata,
-} from "../../mollie/metadata";
+import { MergeOwn, WriteMetadata } from "../../mollie/metadata";
+import { SubscriptionOfFirstCharge } from "../shared/subscription-of-payment";
 import type { MolliePayment, MollieSubscription } from "../../mollie/types";
 import {
   AddPeriods,
@@ -42,6 +37,8 @@ import {
   CANCEL_KEY_BYTES,
   CompleteRecord,
   CreateKeyOf,
+  FetchPayment,
+  FetchSubscription,
   type OwnSubscription,
   ReadOwnSubscription,
   RoomAfterLaterWrites,
@@ -55,12 +52,6 @@ interface Schedule {
   startDate: CalendarDate;
 }
 
-interface FirstCharge {
-  subscription: string;
-}
-
-const FIRST_CHARGE: OwnFields<FirstCharge> = { subscription: IsText };
-
 interface Creation {
   request: SubscriptionRequest;
   idempotencyKey: string;
@@ -70,7 +61,6 @@ interface Creation {
 
 const FIRST_PERIOD_KEY_SUFFIX = ":first-period";
 const RECENT_PAYMENTS = { limit: "250" };
-const SUBSCRIPTION_PAGE = "?limit=250";
 const DEFAULT_DESCRIPTION = "Subscription";
 
 function invalid(message: string): InvalidSubscriptionRequestError {
@@ -137,7 +127,7 @@ async function existingFor(
 ): Promise<MollieSubscription | undefined> {
   try {
     const listed = await account.client.list(
-      `/customers/${creation.request.customer}/subscriptions${SUBSCRIPTION_PAGE}`,
+      `/customers/${creation.request.customer}/subscriptions`,
       "subscriptions",
       IsMollieSubscription,
     );
@@ -150,13 +140,11 @@ async function existingFor(
   }
 }
 
-type Requested = Pick<Creation, "request" | "idempotencyKey" | "period">;
-
-function ownOfRequest(requested: Requested, start: StartKind): OwnSubscription {
-  const { request, period } = requested;
+function ownOfRequest(creation: Creation, start: StartKind): OwnSubscription {
+  const { request, period } = creation;
   return {
     reference: request.reference,
-    createKey: requested.idempotencyKey,
+    createKey: creation.idempotencyKey,
     interval: period.interval,
     intervalCount: period.count,
     start,
@@ -168,9 +156,9 @@ function ownOfRequest(requested: Requested, start: StartKind): OwnSubscription {
  * module adds later: Mollie would refuse the cancellation's mark, and the
  * subscription could never be cancelled.
  */
-function assertRoomToCancel(requested: Requested): void {
-  const { request, period } = requested;
-  const own = ownOfRequest(requested, scheduleOf(request, period).start);
+function assertRoomToCancel(creation: Creation): void {
+  const { request, period } = creation;
+  const own = ownOfRequest(creation, scheduleOf(request, period).start);
   const room = RoomAfterLaterWrites(own, request.metadata);
   if (room >= 0) return;
   const callerBytes = Buffer.byteLength(JSON.stringify(request.metadata ?? {}));
@@ -202,19 +190,6 @@ function subscriptionBody(
     ),
     ...DefinedFields({ webhookUrl: account.webhookUrl }),
   };
-}
-
-async function readSubscription(
-  account: Account,
-  mollie: MollieSubscription,
-): Promise<MollieSubscription> {
-  return account.client.request(
-    {
-      method: "GET",
-      path: SubscriptionPath(mollie.customerId, mollie.id),
-    },
-    IsMollieSubscription,
-  );
 }
 
 /**
@@ -259,19 +234,6 @@ async function updateOwn(
   );
 }
 
-async function readPayment(
-  account: Account,
-  id: string,
-): Promise<MolliePayment> {
-  return account.client.request(
-    {
-      method: "GET",
-      path: `/payments/${id}`,
-    },
-    IsMolliePayment,
-  );
-}
-
 function refusal(payment: MolliePayment): SubscriptionPaymentError {
   return new SubscriptionPaymentError(
     ToPayment(payment),
@@ -295,7 +257,7 @@ async function earlierCharge(
     IsMolliePaymentPage,
   );
   return page._embedded?.payments?.find(
-    (payment) => ReadOwn(payment.metadata, FIRST_CHARGE)?.subscription === id,
+    (payment) => SubscriptionOfFirstCharge(payment) === id,
   );
 }
 
@@ -380,7 +342,7 @@ async function settleFailedEarlierCharge(
   read: MollieSubscription,
   payment: MolliePayment,
 ): Promise<SubscriptionRecord> {
-  const mollie = await readSubscription(account, read);
+  const mollie = await FetchSubscription(account, read.customerId, read.id);
   const own = ownOf(mollie);
   if (own.firstPayment) return CompleteRecord(account, id, mollie, own);
   await cancelRefused(account, mollie);
@@ -402,7 +364,7 @@ async function settleFirstPeriod(
   let own = ownOf(mollie);
   if (own.refused) {
     await cancelRefused(account, mollie);
-    throw refusal(await readPayment(account, own.refused));
+    throw refusal(await FetchPayment(account, own.refused));
   }
   if (own.start === "charged" && !own.firstPayment) {
     const earlier = await earlierCharge(account, id, mollie);
@@ -430,7 +392,11 @@ async function create(
 ): Promise<Subscription> {
   const posted = await createAtMollie(account, creation);
   const id = SubscriptionId(creation.request.customer, posted.id);
-  const current = await readSubscription(account, posted);
+  const current = await FetchSubscription(
+    account,
+    posted.customerId,
+    posted.id,
+  );
   return ToSubscription(
     await settleFirstPeriod(account, id, current, creation),
   );

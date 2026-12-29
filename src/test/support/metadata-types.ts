@@ -6,19 +6,13 @@ import {
 } from "@antelopejs/interface-subscriptions";
 
 import type { OwnSubscription } from "../../implementations/subscriptions/records";
-import { IsNumberValue, IsTextValue } from "./metadata-model";
+import {
+  IsNumberValue,
+  IsTextValue,
+  OWN_SUBSCRIPTION_FIELDS,
+  STARTS,
+} from "./metadata-model";
 
-const STARTS = ["anchor", "charged", "trial"];
-const OWN_FIELDS = [
-  "reference",
-  "createKey",
-  "interval",
-  "intervalCount",
-  "start",
-  "firstPayment",
-  "refused",
-  "cancel",
-];
 const CANCEL_FIELDS = ["timing", "key", "endsAt"];
 /**
  * Asserts that an own subscription record a reader returned has, in every
@@ -26,7 +20,9 @@ const CANCEL_FIELDS = ["timing", "key", "endsAt"];
  * timing among the interface's timings included.
  */
 export function AssertOwnTypes(own: OwnSubscription): void {
-  assert.ok(Object.keys(own).every((field) => OWN_FIELDS.includes(field)));
+  assert.ok(
+    Object.keys(own).every((field) => OWN_SUBSCRIPTION_FIELDS.includes(field)),
+  );
   assert.ok(IsTextValue(own.reference));
   assert.ok(SUBSCRIPTION_INTERVALS.includes(own.interval));
   assert.ok(IsNumberValue(own.intervalCount));

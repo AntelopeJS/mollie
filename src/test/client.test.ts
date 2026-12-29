@@ -63,14 +63,18 @@ describe("[mollie] client, on answers Mollie does not document", () => {
     assert.equal(error.providerCode, "422");
   });
 
-  it("refuses a successful answer that is not JSON", async () => {
-    const error = await refusal({ status: 200, body: "<html>x</html>" });
-    assert.equal(error.status, 200);
-  });
-
-  it("refuses an empty successful answer where a resource is expected", async () => {
-    assert.equal((await refusal({ status: 200, body: "" })).status, 200);
-    assert.equal((await refusal({ status: 204, body: "" })).status, 204);
+  it("refuses a successful answer that is empty, not JSON or not the resource asked for", async () => {
+    for (const answer of [
+      { status: 200, body: "<html>x</html>" },
+      { status: 200, body: "" },
+      { status: 204, body: "" },
+      {
+        status: 200,
+        body: '{"resource":"payment","id":"tr_abcdefghij","status":"paid"}',
+      },
+    ]) {
+      assert.equal((await refusal(answer)).status, answer.status);
+    }
   });
 
   it("carries out a call whose answer has no use: a 204, a 202 or a 200 that echoes what it changed", async () => {
@@ -105,18 +109,6 @@ describe("[mollie] client, on answers Mollie does not document", () => {
       MollieApiError,
     );
     assert.equal(error.isNotFound, true);
-  });
-
-  it("refuses a JSON answer that is not the resource asked for", async () => {
-    next = {
-      status: 200,
-      body: '{"resource":"payment","id":"tr_abcdefghij","status":"paid"}',
-    };
-    const error = await Rejected(
-      client.request(READ, IsMolliePayment),
-      MollieApiError,
-    );
-    assert.equal(error.status, 200);
   });
 
   it("refuses a listing whose items are not the resource asked for", async () => {
@@ -208,7 +200,7 @@ describe("[mollie] client, between it and Mollie", () => {
         await client.list("/mandates", "mandates", IsMollieMandate);
       });
       assert.deepEqual(paths, [
-        "/proxy/v2/mandates",
+        "/proxy/v2/mandates?limit=250",
         "/proxy/v2/mandates?from=2",
       ]);
     });

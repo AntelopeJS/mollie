@@ -12,7 +12,6 @@ const TITLES = {
   400: "Bad Request",
   401: "Unauthorized Request",
   404: "Not Found",
-  409: "Conflict",
   410: "Gone",
   422: "Unprocessable Entity",
   503: "Service Unavailable",

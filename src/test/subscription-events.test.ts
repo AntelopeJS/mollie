@@ -6,12 +6,11 @@ import {
   type Subscription,
   type SubscriptionEvent,
   SubscriptionEvents,
-  type SubscriptionRequest,
 } from "@antelopejs/interface-subscriptions";
 
 import { CurrentHarness } from "./support/harness";
 import type { MolliePayment } from "../mollie/types";
-import { NewPayer, type Payer } from "./support/payers";
+import { MonthlyRequest, NewPayer, type Payer } from "./support/payers";
 import { RenewSubscription } from "./stand-in/subscriptions-api";
 import { CancelSubscriptionRecord } from "./stand-in/customers-api";
 import { ParsePaymentMethodId, ParseSubscriptionId } from "../mollie/ids";
@@ -21,7 +20,6 @@ import {
   FORM,
   Key,
   PrimaryAccount,
-  Reference,
   RequireStandIn,
   SettledPayment,
   StandIn,
@@ -32,16 +30,6 @@ import {
 
 const HANDLER = "mollie-module-events";
 const received: SubscriptionEvent[] = [];
-
-function monthly(payer: Payer): SubscriptionRequest {
-  return {
-    reference: Reference(),
-    customer: payer.customer,
-    paymentMethod: payer.paymentMethod,
-    amount: { value: 1900, currency: "EUR" },
-    interval: "month",
-  };
-}
 
 function renew(subscription: Subscription): MolliePayment {
   const { child } = ParseSubscriptionId(subscription.id) ?? { child: "" };
@@ -87,7 +75,7 @@ describe("[mollie] subscription events", function () {
 
   it("raises created when a subscription is made, with the same id on a replayed creation", async () => {
     const payer = await NewPayer();
-    const body = monthly(payer);
+    const body = MonthlyRequest(payer);
     const key = Key();
     const subscription = await CreateSubscription(body, key);
     await CreateSubscription(body, key);
@@ -98,7 +86,7 @@ describe("[mollie] subscription events", function () {
 
   it("raises payment_succeeded from the webhook of a renewal Mollie fired", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(monthly(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     const renewal = renew(subscription);
     await Eventually(
       () =>
@@ -114,7 +102,7 @@ describe("[mollie] subscription events", function () {
 
   it("raises payment_failed with the subscription past_due", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(monthly(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     await SettledPayment(subscription.latestPayment ?? "");
     const renewal = await declining(payer, async () => {
       const failed = renew(subscription);
@@ -135,7 +123,7 @@ describe("[mollie] subscription events", function () {
 
   it("raises canceled after payment_failed when Mollie gives up", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(monthly(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     const renewal = await declining(payer, async () => {
       const failed = renew(subscription);
       await SettledPayment(failed.id);
@@ -153,7 +141,7 @@ describe("[mollie] subscription events", function () {
 
   it("fails the delivery while a handler throws, and redelivers under the same event id", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(monthly(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     const charge = subscription.latestPayment ?? "";
     await SettledPayment(charge);
     const seen: string[] = [];
@@ -182,7 +170,7 @@ describe("[mollie] subscription events", function () {
 
   it("raises canceled once for a cancellation, and the same id when it is replayed", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(monthly(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     const key = Key();
     await CancelSubscription(subscription.id, key, "now");
     await CancelSubscription(subscription.id, key, "now");
@@ -222,7 +210,7 @@ describe("[mollie] subscription reads per webhook", function () {
 
   it("reads a renewal's subscription from Mollie once per webhook delivery", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(monthly(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     const renewal = renew(subscription);
     await Eventually(
       () =>
@@ -240,7 +228,7 @@ describe("[mollie] subscription reads per webhook", function () {
 
   it("reads no subscription for an open renewal, whose webhook raises nothing", async () => {
     const payer = await NewPayer();
-    const subscription = await CreateSubscription(monthly(payer), Key());
+    const subscription = await CreateSubscription(MonthlyRequest(payer), Key());
     const { payer: testPayer } = CurrentHarness();
     await testPayer.stop();
     try {

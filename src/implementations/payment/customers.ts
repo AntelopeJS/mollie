@@ -15,7 +15,6 @@ import { ReadCallerMetadata, WriteMetadata } from "../../mollie/metadata";
 
 const CUSTOMER_ENTITY = "customer";
 const METHOD_ENTITY = "payment method";
-const MANDATE_PAGE = "/mandates?limit=250";
 
 function toCustomer(customer: MollieCustomer): Customer {
   const metadata = ReadCallerMetadata(customer.metadata);
@@ -96,7 +95,7 @@ export async function ListPaymentMethods(
   const account = GetAccount(provider);
   return Translating(customer, CUSTOMER_ENTITY, async () => {
     const mandates = await account.client.list(
-      `/customers/${customer}${MANDATE_PAGE}`,
+      `/customers/${customer}/mandates`,
       "mandates",
       IsMollieMandate,
     );

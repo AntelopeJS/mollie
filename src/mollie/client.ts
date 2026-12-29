@@ -2,6 +2,7 @@ import { MollieApiError } from "./errors";
 import { DefinedFields } from "./fields";
 import {
   type Guard,
+  IsObject,
   IsText,
   ListOf,
   Nullable,
@@ -9,16 +10,13 @@ import {
   Optional,
   RecordOf,
 } from "./guards";
-import { ParseJson } from "./json";
-import { IsJsonObject, IsJsonString } from "./metadata";
-import type { JsonValue } from "./types";
 
 const LIVE_API_URL = "https://api.mollie.com";
 
 const API_VERSION_PATH = "/v2";
+const LIST_LIMIT = "?limit=250";
 const REQUEST_TIMEOUT_MS = 30_000;
 const USER_AGENT = "antelopejs-mollie";
-const IDEMPOTENT_METHODS = new Set(["POST"]);
 
 type HttpMethod = "DELETE" | "GET" | "PATCH" | "POST";
 
@@ -104,7 +102,7 @@ export class MollieClient {
       _links: Optional(ObjectWith<ListLinks>({ next: Nullable(IsHalLink) })),
     });
     const items: T[] = [];
-    let next: string | undefined = `${API_VERSION_PATH}${path}`;
+    let next: string | undefined = `${API_VERSION_PATH}${path}${LIST_LIMIT}`;
     while (next) {
       const page = await this.request(
         { method: "GET", path: next, ...DefinedFields({ signal }) },
@@ -170,35 +168,19 @@ export class MollieClient {
       "User-Agent": USER_AGENT,
       ...DefinedFields({
         "Content-Type": request.body ? "application/json" : undefined,
-        "Idempotency-Key":
-          request.idempotencyKey && IDEMPOTENT_METHODS.has(request.method)
-            ? request.idempotencyKey
-            : undefined,
+        "Idempotency-Key": request.idempotencyKey,
       }),
     };
   }
 }
 
-function parsedJson(text: string): JsonValue | undefined {
-  if (!text) {
-    return undefined;
-  }
+function parsedJson(text: string) {
   try {
-    return ParseJson(text);
+    const parsed: unknown = JSON.parse(text);
+    return parsed;
   } catch {
     return undefined;
   }
-}
-
-function textField(
-  body: JsonValue,
-  key: "detail" | "field" | "title",
-): string | undefined {
-  if (!IsJsonObject(body)) {
-    return undefined;
-  }
-  const value = body[key];
-  return IsJsonString(value) ? value : undefined;
 }
 
 function errorOf(status: number, text: string): MollieApiError {
@@ -209,12 +191,15 @@ function errorOf(status: number, text: string): MollieApiError {
       DefinedFields({ detail: text || undefined }),
     );
   }
+  if (!IsObject(body)) {
+    return new MollieApiError(status, {});
+  }
   return new MollieApiError(
     status,
     DefinedFields({
-      title: textField(body, "title"),
-      detail: textField(body, "detail"),
-      field: textField(body, "field"),
+      title: IsText(body.title) ? body.title : undefined,
+      detail: IsText(body.detail) ? body.detail : undefined,
+      field: IsText(body.field) ? body.field : undefined,
     }),
   );
 }

@@ -14,46 +14,13 @@ import { ToMollieAmount } from "../../mollie/amounts";
 import { WriteMetadata } from "../../mollie/metadata";
 import { MANUAL_CAPTURE_METHODS } from "./instruments";
 import type { MollieCapture, MolliePayment } from "../../mollie/types";
-import { CheckoutUrl, ToEpochMillis, ToPaymentStatus } from "./mapping";
+import { CheckoutUrl, ToPaymentStatus } from "./mapping";
 
 const SESSION_ENTITY = "checkout session";
 
-const MOLLIE_LOCALES = new Set([
-  "ca_ES",
-  "cs_CZ",
-  "da_DK",
-  "de_AT",
-  "de_CH",
-  "de_DE",
-  "de_LU",
-  "el_GR",
-  "en_BE",
-  "en_GB",
-  "en_NL",
-  "en_US",
-  "es_ES",
-  "fi_FI",
-  "fr_BE",
-  "fr_FR",
-  "fr_LU",
-  "hu_HU",
-  "is_IS",
-  "it_IT",
-  "lt_LT",
-  "lv_LV",
-  "nb_NO",
-  "nl_BE",
-  "nl_NL",
-  "pl_PL",
-  "pt_PT",
-  "sk_SK",
-  "sl_SI",
-  "sv_SE",
-  "tr_TR",
-]);
-
-/** The region Mollie shows each language in when the request names none it offers. */
-const MOLLIE_LOCALE_BY_LANGUAGE = {
+/** The Mollie locale for each supported language, plus `en-GB` which Mollie offers directly. */
+const MOLLIE_LOCALE = {
+  "en-GB": "en_GB",
   cs: "cs_CZ",
   da: "da_DK",
   de: "de_DE",
@@ -78,9 +45,9 @@ const MOLLIE_LOCALE_BY_LANGUAGE = {
 
 function toMollieLocale(locale?: PaymentLocale): string | undefined {
   if (!locale) return undefined;
-  const candidate = locale.replace("-", "_");
-  if (MOLLIE_LOCALES.has(candidate)) return candidate;
-  return Lookup(MOLLIE_LOCALE_BY_LANGUAGE, locale.split("-")[0]);
+  return (
+    Lookup(MOLLIE_LOCALE, locale) ?? Lookup(MOLLIE_LOCALE, locale.split("-")[0])
+  );
 }
 
 function toSession(
@@ -94,9 +61,7 @@ function toSession(
     status: ToPaymentStatus(payment, capture),
     payment: payment.id,
     ...DefinedFields({
-      expiresAt: payment.expiresAt
-        ? ToEpochMillis(payment.expiresAt)
-        : undefined,
+      expiresAt: payment.expiresAt ? Date.parse(payment.expiresAt) : undefined,
     }),
   };
 }

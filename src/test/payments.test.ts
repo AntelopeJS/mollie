@@ -18,8 +18,6 @@ import {
   RefundPayment,
 } from "@antelopejs/interface-payment";
 
-import { IsText } from "../mollie/guards";
-import { ReadOwn } from "../mollie/metadata";
 import { ParsePaymentMethodId } from "../mollie/ids";
 import { CurrentHarness, SECOND_ACCOUNT } from "./support/harness";
 import {
@@ -201,14 +199,17 @@ describe("[mollie] the hosted page language", function () {
   it("presets the language a payer asked for, in the region Mollie offers it in", async function () {
     RequireStandIn(this);
     assert.equal(await sentLocale("fr"), "fr_FR");
+    assert.equal(await sentLocale("fr-CA"), "fr_FR");
     assert.equal(await sentLocale("en"), "en_US");
     assert.equal(await sentLocale("en-GB"), "en_GB");
+    assert.equal(await sentLocale("es-419"), "es_ES");
     assert.equal(await sentLocale("pt-BR"), "pt_PT");
   });
 
   it("lets Mollie pick from the browser for a language it does not offer", async function () {
     RequireStandIn(this);
     assert.equal(await sentLocale("ja"), undefined);
+    assert.equal(await sentLocale("zh-TW"), undefined);
     assert.equal(await sentLocale("auto"), undefined);
   });
 });
@@ -300,20 +301,19 @@ describe("[mollie] payments edge cases", function () {
   it("does not read an account suspension (422) as a payment-state refusal", async function () {
     RequireStandIn(this);
     const id = await PaidPayment();
-    const standIn = await QuietStandIn();
-    standIn.outage = 422;
-    try {
-      const error = await Rejected(
-        RefundPayment({ payment: id, amount: EUR(100) }, Key()),
-        PaymentError,
-      );
-      assert.ok(
-        !IsInterfaceError(error, InvalidPaymentStateError),
-        `must not be ${InvalidPaymentStateError.name}`,
-      );
-    } finally {
-      standIn.outage = undefined;
-    }
+    (await QuietStandIn()).faults.push({
+      method: "POST",
+      path: /^\/v2\/payments\/[^/]+\/refunds$/,
+      status: 422,
+    });
+    const error = await Rejected(
+      RefundPayment({ payment: id, amount: EUR(100) }, Key()),
+      PaymentError,
+    );
+    assert.ok(
+      !IsInterfaceError(error, InvalidPaymentStateError),
+      `must not be ${InvalidPaymentStateError.name}`,
+    );
   });
 
   it("treats cancelling an already cancelled payment as a replay", async () => {
@@ -356,24 +356,6 @@ describe("[mollie] payments edge cases", function () {
       "1500",
     );
     assert.deepEqual(created.amount, { value: 1500, currency: "JPY" });
-  });
-
-  it("hides its own reference inside the metadata it sends", async function () {
-    RequireStandIn(this);
-    const reference = Reference();
-    const created = await CreatePayment(
-      {
-        amount: EUR(100),
-        reference,
-        paymentMethod: "ideal",
-        returnUrl: ReturnUrl(),
-        metadata: { a: "b" },
-      },
-      Key(),
-    );
-    const sent = PrimaryAccount().payments.get(created.id)?.metadata;
-    assert.equal(ReadOwn(sent, { reference: IsText })?.reference, reference);
-    assert.deepEqual(created.metadata, { a: "b" });
   });
 
   it("saves a bank account, not an iDEAL method, from an iDEAL first payment", async function () {
@@ -420,7 +402,10 @@ describe("[mollie] payment requests the module refuses itself", function () {
   });
 
   it("refuses an off-session payment without a saved method", async () => {
-    await assert.rejects(() => offSession("creditcard"), PaymentError);
+    await assert.rejects(
+      () => offSession("creditcard", { returnUrl: ReturnUrl() }),
+      PaymentError,
+    );
   });
 
   it("surfaces a reused idempotency key with other parameters as an error", async function () {

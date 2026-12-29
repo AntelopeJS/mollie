@@ -20,7 +20,7 @@ import {
   Text,
   TextOf,
 } from "./state";
-import { IsJsonString } from "../../mollie/metadata";
+import { IsText } from "../../mollie/guards";
 import {
   AssertWebhookUrl,
   type PaymentHooks,
@@ -81,7 +81,7 @@ function assertUniqueDescription(
   customerId: string,
   description: JsonValue | undefined,
 ): string {
-  if (!IsJsonString(description) || !description) {
+  if (!IsText(description) || !description) {
     throw Unprocessable("The description is missing", "description");
   }
   const isTaken = [...account.subscriptions.values()].some(

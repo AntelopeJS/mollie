@@ -8,7 +8,7 @@ import {
 } from "@antelopejs/interface-payment";
 
 import { InTurnOrder, Translating } from "./errors";
-import { ToEpochMillis, ToPayment } from "./mapping";
+import { ToPayment } from "./mapping";
 import { AwaitSavedMethod } from "./saved-method";
 import { IsMollieId } from "../../mollie/ids";
 import { type Account, GetAccount } from "../../accounts";
@@ -83,7 +83,7 @@ function buildEvent(
   return {
     id: `${payment.id}:${payment.status}`,
     type,
-    createdAt: ToEpochMillis(at),
+    createdAt: Date.parse(at),
     payment: MarkSubscriptionCharge(
       ToPayment(payment, undefined, refunds),
       subscription,

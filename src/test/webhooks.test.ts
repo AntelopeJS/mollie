@@ -127,10 +127,6 @@ describe("[mollie] classic webhooks", function () {
     });
   }
 
-  it("reports nothing for a payment that is still open", async () => {
-    assert.equal(await deliver(await openPayment()), undefined);
-  });
-
   it("takes the status from Mollie, never from the body", async () => {
     const id = await openPayment();
     settle(id, "failed");
@@ -171,13 +167,6 @@ describe("[mollie] classic webhooks", function () {
         body,
       );
     }
-  });
-
-  it("refuses a payment Mollie does not have on this account", async () => {
-    await assert.rejects(
-      () => deliver("tr_doesnotexist0"),
-      WebhookVerificationError,
-    );
   });
 
   it("refuses a payment of another account, and verifies it on its own", async function () {

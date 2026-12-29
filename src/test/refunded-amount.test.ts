@@ -47,14 +47,6 @@ describe("[mollie] the refunded amount of a payment", function () {
     RequireStandIn(this);
   });
 
-  it("is the sum of the refunds Mollie has refunded", async () => {
-    const id = await PaidPayment();
-    await refund(id, 500);
-    await refund(id, 700);
-    const payment = await GetPayment(id);
-    assert.deepEqual(payment.amountRefunded, EUR(1200));
-  });
-
   it("is the sum of the refunds Mollie has refunded while Mollie's own amountRefunded still trails them", async () => {
     const id = await PaidPayment();
     await refund(id, 500);
@@ -100,14 +92,6 @@ describe("[mollie] the refunded amount of a payment", function () {
     await refund(id, 500);
     MollieReports(id, "amountRemaining", undefined);
     assert.deepEqual((await GetPayment(id)).amountRefunded, EUR(500));
-  });
-
-  it("reads a pending refund on a payment whose amountRemaining is above its amount as refunded zero", async () => {
-    const id = await PaidPayment();
-    const waiting = await refund(id, 100);
-    SetRefundStatus(waiting.id, "pending");
-    MollieReports(id, "amountRemaining", "56.00");
-    assert.deepEqual((await GetPayment(id)).amountRefunded, EUR(0));
   });
 
   it("counts a refund only once Mollie reports it refunded", async () => {

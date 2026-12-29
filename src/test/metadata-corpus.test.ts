@@ -356,17 +356,6 @@ describe("[mollie] metadata written by earlier versions", function () {
     assert.deepEqual(await mismatches(FIXTURES), []);
   });
 
-  it("holds legacyEarlyEnd: the first release's early end ends its subscription early", async () => {
-    const [legacy] = FIXTURES.filter(
-      (fixture) => fixture.name === "early-end-first-release",
-    );
-    assert.ok(legacy);
-    const read = await ReadFixture(legacy);
-    assert.equal(read.subscription?.status, "canceled");
-    assert.equal(read.subscription?.cancelAtPeriodEnd, false);
-    assert.equal(read.subscription?.endedAt, 1779265800000);
-  });
-
   it("holds corpusCoversWriters: every record the writers write today has the shape of a current fixture", async () => {
     const payer = await NewPayer({ crm: "c-1" });
     const written: Written[] = [

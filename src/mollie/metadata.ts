@@ -1,5 +1,5 @@
-import type { Guard } from "./guards";
-import { ParseJson } from "./json";
+import { type Guard, IsObject, IsText } from "./guards";
+import { IsJsonValue } from "./json";
 import type { JsonObject, JsonValue, MollieMetadata } from "./types";
 
 const OWN_KEY = "antelope";
@@ -20,37 +20,16 @@ export function MetadataRoom(
   return METADATA_BYTES - Buffer.byteLength(JSON.stringify(metadata), "utf8");
 }
 
-/** Whether `metadata` is within Mollie's limit, as {@link MetadataRoom} counts it. */
-export function FitsMetadataLimit(
-  metadata: ReturnType<typeof MergeOwn>,
-): boolean {
-  return MetadataRoom(metadata) >= 0;
-}
-
-export function IsJsonObject(
-  value: JsonValue | undefined,
-): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function IsJsonString(value: JsonValue | undefined): value is string {
-  return typeof value === "string";
-}
-
-export function IsJsonNumber(value: JsonValue | undefined): value is number {
-  return typeof value === "number";
-}
-
 function parse(metadata: MollieMetadata | undefined): JsonObject {
-  if (IsJsonObject(metadata)) {
+  if (IsObject(metadata)) {
     return metadata;
   }
-  if (!IsJsonString(metadata)) {
+  if (!IsText(metadata)) {
     return {};
   }
   try {
-    const parsed = ParseJson(metadata);
-    return IsJsonObject(parsed) ? parsed : {};
+    const parsed: unknown = JSON.parse(metadata);
+    return IsJsonValue(parsed) && IsObject(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -58,23 +37,21 @@ function parse(metadata: MollieMetadata | undefined): JsonObject {
 
 function keptText(parsed: JsonObject): string | undefined {
   const own = parsed[OWN_KEY];
-  return IsJsonObject(own) && IsJsonString(own[KEPT_KEY])
-    ? own[KEPT_KEY]
-    : undefined;
+  return IsObject(own) && IsText(own[KEPT_KEY]) ? own[KEPT_KEY] : undefined;
 }
 
 function ownOf(parsed: JsonObject): JsonValue | undefined {
   const own = parsed[OWN_KEY];
   const kept = keptText(parsed);
-  if (kept === undefined || !IsJsonObject(own)) {
+  if (kept === undefined || !IsObject(own)) {
     return own;
   }
   const keptOwn = parse(kept)[OWN_KEY];
-  return IsJsonObject(keptOwn) ? { ...keptOwn, ...own } : own;
+  return IsObject(keptOwn) ? { ...keptOwn, ...own } : own;
 }
 
 function strings(value: JsonValue | undefined): Record<string, string> {
-  if (!IsJsonObject(value)) {
+  if (!IsObject(value)) {
     return {};
   }
   return Object.fromEntries(
@@ -99,7 +76,7 @@ export function ReadOwn<T extends object>(
   fields: OwnFields<T>,
 ): Partial<T> | undefined {
   const own = ownOf(parse(metadata));
-  if (!IsJsonObject(own)) {
+  if (!IsObject(own)) {
     return undefined;
   }
   const read: Partial<T> = {};
@@ -115,7 +92,7 @@ export function ReadOwn<T extends object>(
 }
 
 function isForeign(own: JsonValue | undefined): boolean {
-  return IsJsonObject(own) && own[FOREIGN_KEY] === true;
+  return IsObject(own) && own[FOREIGN_KEY] === true;
 }
 
 /**
@@ -131,7 +108,7 @@ export function ReadCallerMetadata(
   const parsed = kept === undefined ? outer : parse(kept);
   if (
     OWN_KEY in parsed &&
-    IsJsonObject(parsed[CALLER_KEY]) &&
+    IsObject(parsed[CALLER_KEY]) &&
     !isForeign(parsed[OWN_KEY])
   ) {
     return strings(parsed[CALLER_KEY]);
@@ -160,10 +137,10 @@ function ownBefore(
       : { [KEPT_KEY]: metadata };
   }
   if (!(OWN_KEY in object)) {
-    return IsJsonObject(object[CALLER_KEY]) ? { [FOREIGN_KEY]: true } : {};
+    return IsObject(object[CALLER_KEY]) ? { [FOREIGN_KEY]: true } : {};
   }
   const own = object[OWN_KEY];
-  return IsJsonObject(own) ? own : {};
+  return IsObject(own) ? own : {};
 }
 
 /**
@@ -178,7 +155,7 @@ export function MergeOwn<T extends object>(
   metadata: MollieMetadata | undefined,
   changes: T,
 ) {
-  const object = IsJsonObject(metadata) ? metadata : undefined;
+  const object = IsObject(metadata) ? metadata : undefined;
   return {
     ...object,
     [OWN_KEY]: { ...ownBefore(metadata, object), ...changes },
