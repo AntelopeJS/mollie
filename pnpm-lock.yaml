@@ -15,8 +15,8 @@ importers:
         specifier: ~0.3.0
         version: 0.3.0(@antelopejs/interface-core@0.5.7)
       '@antelopejs/interface-subscriptions':
-        specifier: ~0.2.0
-        version: 0.2.0(@antelopejs/interface-core@0.5.7)(@antelopejs/interface-payment@0.3.0(@antelopejs/interface-core@0.5.7))
+        specifier: ~0.2.1
+        version: 0.2.1(@antelopejs/interface-core@0.5.7)(@antelopejs/interface-payment@0.3.0(@antelopejs/interface-core@0.5.7))
     devDependencies:
       '@antelopejs/core':
         specifier: ~1.27.2
@@ -89,8 +89,8 @@ packages:
     peerDependencies:
       '@antelopejs/interface-core': ~0.5.1
 
-  '@antelopejs/interface-subscriptions@0.2.0':
-    resolution: {integrity: sha512-2ZvlmIbbLSq8CUHVgOk6cqkRfNM93MYstZDgIEMtmW7bVCmZyL7aFDXKP1o2D0gDugIcZKEpPEPi9d0gXNjwFg==}
+  '@antelopejs/interface-subscriptions@0.2.1':
+    resolution: {integrity: sha512-NTiaYapzUACI6pRPlt2V3MjKQl8Ox4zemxM9zpe+AYU6VqiqyHB/n280jU/pcUaLw1lXwrQ9Zpa5tRfbPytyBA==}
     engines: {node: '>=24'}
     peerDependencies:
       '@antelopejs/interface-core': ~0.5.0
@@ -2461,7 +2461,7 @@ snapshots:
     dependencies:
       '@antelopejs/interface-core': 0.5.7
 
-  '@antelopejs/interface-subscriptions@0.2.0(@antelopejs/interface-core@0.5.7)(@antelopejs/interface-payment@0.3.0(@antelopejs/interface-core@0.5.7))':
+  '@antelopejs/interface-subscriptions@0.2.1(@antelopejs/interface-core@0.5.7)(@antelopejs/interface-payment@0.3.0(@antelopejs/interface-core@0.5.7))':
     dependencies:
       '@antelopejs/interface-core': 0.5.7
       '@antelopejs/interface-payment': 0.3.0(@antelopejs/interface-core@0.5.7)

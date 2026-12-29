@@ -10,21 +10,22 @@ const CHARGES = "(requires ANTELOPE_PAYMENT_TEST_METHOD)";
 const DECLINES = "(requires ANTELOPE_PAYMENT_TEST_METHOD_DECLINED)";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LONGEST_MONTH_DAYS = 31;
+const SHORTEST_MONTH_DAYS = 28;
 
-function monthCrossesDaylightSaving(now: number): boolean {
+function monthIsShorterThanTheSuiteAllows(now: number): boolean {
   const today = DateOf(now);
   const next = AddPeriods(today, { interval: "month", count: 1 }, 1);
-  return (StartOf(next) - StartOf(today)) % DAY_MS !== 0;
+  return StartOf(next) - StartOf(today) < SHORTEST_MONTH_DAYS * DAY_MS;
 }
 
 function sometimesUnmet(title: string, now: number): string | undefined {
   const isMonthLength =
     title ===
     `creating a subscription ${CHARGES} charges the first period at once and reports it active`;
-  if (!isMonthLength || !monthCrossesDaylightSaving(now)) return undefined;
-  const lasts = LONGEST_MONTH_DAYS;
-  return `the month from today crosses a daylight-saving change in Europe/Amsterdam, so a period between two Mollie dates is an hour off whole days; the suite allows at most ${lasts} days of exactly 24 hours`;
+  if (!isMonthLength || !monthIsShorterThanTheSuiteAllows(now))
+    return undefined;
+  const lasts = SHORTEST_MONTH_DAYS;
+  return `the month from today has ${lasts} dates and crosses the spring clock change in Europe/Amsterdam, so the period between two Mollie dates is an hour short of the ${lasts} days of exactly 24 hours the suite requires`;
 }
 
 const UNMET = {
@@ -36,10 +37,6 @@ const UNMET = {
     "as above: the authorization does not exist yet when the creating call returns",
   [`declines ${DECLINES} resolves a decline instead of throwing`]:
     "Mollie reports a declined off-session payment later, not in the creating call's response; the suite reads `failed` from the creating call",
-  [`creating a subscription ${CHARGES} starts a trial without charging anything`]:
-    "Mollie schedules by calendar date: a trial ends at the start of the first Europe/Amsterdam day after the requested time, not at the requested second",
-  [`creating a subscription ${CHARGES} defers the first charge to a billing anchor`]:
-    "as above, for the billing anchor",
 } satisfies Record<string, string>;
 
 beforeEach(function () {
