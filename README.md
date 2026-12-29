@@ -120,7 +120,7 @@ Wire `@antelopejs/payment-subscriptions`, and add `disabledExports: ["@antelopej
 | ------------------------------------- | --------- | ----------- |
 | `@antelopejs/interface-core`          | `~0.5.1`  | `0.5.7`     |
 | `@antelopejs/interface-payment`       | `~0.3.0`  | `0.3.0`     |
-| `@antelopejs/interface-subscriptions` | `~0.2.0`  | `0.2.0`     |
+| `@antelopejs/interface-subscriptions` | `~0.2.1`  | `0.2.1`     |
 
 <!-- antelopejs-docs-compat:end -->
 
