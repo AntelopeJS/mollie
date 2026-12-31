@@ -118,7 +118,7 @@ Wire `@antelopejs/payment-subscriptions`, and add `disabledExports: ["@antelopej
 
 | Package                               | Supported | Tested with |
 | ------------------------------------- | --------- | ----------- |
-| `@antelopejs/interface-core`          | `~0.5.1`  | `0.5.7`     |
+| `@antelopejs/interface-core`          | `~0.5.1`  | `0.5.8`     |
 | `@antelopejs/interface-payment`       | `~0.3.0`  | `0.3.0`     |
 | `@antelopejs/interface-subscriptions` | `~0.2.1`  | `0.2.1`     |
 
